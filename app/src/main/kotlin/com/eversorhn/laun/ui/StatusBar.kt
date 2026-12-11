@@ -21,6 +21,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -55,6 +56,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
 import com.eversorhn.laun.ui.theme.LaunColors
 import com.eversorhn.laun.ui.theme.MonoFontFamily
+import com.eversorhn.laun.ui.theme.cappedSp
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -103,6 +105,7 @@ fun StatusBar(
     showStatus: Boolean,
     showClock: Boolean,
     showClockMillis: Boolean,
+    showDate: Boolean = false,
     showBattery: Boolean,
     showBatteryPercent: Boolean,
     showSignal: Boolean,
@@ -139,8 +142,8 @@ fun StatusBar(
     // a launcher is RESUMED for most of the phone's waking life, so a once-a-second clock tick
     // (or 30/s with milliseconds on) driving a Text nobody can see is pure wasted wakeups.
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner, showClock, showClockMillis) {
-        if (!showClock) return@LaunchedEffect
+    LaunchedEffect(lifecycleOwner, showClock, showClockMillis, showDate) {
+        if (!showClock && !showDate) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val pattern = if (showClockMillis) "HH:mm:ss.SSS" else "HH:mm:ss"
             val fmt = SimpleDateFormat(pattern, Locale.getDefault())
@@ -193,36 +196,49 @@ fun StatusBar(
             }
         }
 
+        // Tracked explicitly: the HUD can be switched off (this effect disposed) while the
+        // activity is still started — ON_STOP never comes for that, so without unregistering in
+        // onDispose too, all three listeners leaked, and re-enabling the HUD stacked new ones.
+        var registered = false
+        fun register() {
+            if (registered) return
+            registered = true
+            readBatteryState(context).let { (percent, isCharging) ->
+                battery = percent
+                charging = isCharging
+            }
+            connected = readNetworkConnected(context)
+            wifiConnected = readWifiConnected(context)
+            bluetoothOn = readBluetoothEnabled(context)
+            ContextCompat.registerReceiver(
+                context, batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            connectivityManager.registerDefaultNetworkCallback(networkCallback)
+            ContextCompat.registerReceiver(
+                context, bluetoothReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
+        fun unregister() {
+            if (!registered) return
+            registered = false
+            context.unregisterReceiver(batteryReceiver)
+            connectivityManager.unregisterNetworkCallback(networkCallback)
+            context.unregisterReceiver(bluetoothReceiver)
+        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> {
-                    readBatteryState(context).let { (percent, isCharging) ->
-                        battery = percent
-                        charging = isCharging
-                    }
-                    connected = readNetworkConnected(context)
-                    wifiConnected = readWifiConnected(context)
-                    bluetoothOn = readBluetoothEnabled(context)
-                    ContextCompat.registerReceiver(
-                        context, batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED),
-                        ContextCompat.RECEIVER_NOT_EXPORTED
-                    )
-                    connectivityManager.registerDefaultNetworkCallback(networkCallback)
-                    ContextCompat.registerReceiver(
-                        context, bluetoothReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
-                        ContextCompat.RECEIVER_NOT_EXPORTED
-                    )
-                }
-                Lifecycle.Event.ON_STOP -> {
-                    context.unregisterReceiver(batteryReceiver)
-                    connectivityManager.unregisterNetworkCallback(networkCallback)
-                    context.unregisterReceiver(bluetoothReceiver)
-                }
+                Lifecycle.Event.ON_START -> register()
+                Lifecycle.Event.ON_STOP -> unregister()
                 else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            unregister()
+        }
     }
 
     // A Box with per-child alignment anchors — clock pinned left, status truly centered on the
@@ -230,8 +246,13 @@ fun StatusBar(
     Box(
         modifier = modifier.fillMaxWidth().height(20.dp)
     ) {
-        if (showClock) {
-            MonoText(clock, LaunColors.fg, modifier = Modifier.align(Alignment.CenterStart))
+        if (showClock || showDate) {
+            val date = if (showDate) remember(clock.take(5)) { SimpleDateFormat("EEE dd.MM", Locale.getDefault()).format(Date()).uppercase() } else ""
+            MonoText(
+                listOf(if (showClock) clock else "", date).filter { it.isNotEmpty() }.joinToString("  "),
+                LaunColors.fg,
+                modifier = Modifier.align(Alignment.CenterStart).clickable { openAlarms(context) }
+            )
         }
         Row(
             modifier = Modifier.align(Alignment.Center),
@@ -252,7 +273,7 @@ fun StatusBar(
             }
         }
         Row(
-            modifier = Modifier.align(Alignment.CenterEnd),
+            modifier = Modifier.align(Alignment.CenterEnd).clickable { openBatterySettings(context) },
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -269,7 +290,7 @@ fun StatusBar(
 
 @Composable
 private fun MonoText(text: String, color: Color, modifier: Modifier = Modifier) {
-    Text(text = text, color = color, fontFamily = MonoFontFamily, fontSize = 11.sp, modifier = modifier)
+    Text(text = text, color = color, fontFamily = MonoFontFamily, fontSize = cappedSp(11f), maxLines = 1, softWrap = false, modifier = modifier)
 }
 
 @Composable

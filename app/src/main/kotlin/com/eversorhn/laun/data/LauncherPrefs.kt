@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "launcher_prefs")
@@ -16,11 +17,11 @@ private val Context.dataStore by preferencesDataStore(name = "launcher_prefs")
 const val MAX_HEX_COUNT = 91
 
 data class LauncherSettings(
-    val hexSizeDp: Int = 100,
+    val hexSizeDp: Int = 84,
     /** Exact tile count, not snapped to symmetric ring totals — how many actually fit at the
      *  current size is the user's call; HexGrid's own capacity math + auto-shrink is the only
      *  backstop against a combination that doesn't fit the screen. */
-    val hexCount: Int = 37,
+    val hexCount: Int = 31,
     val hudVisible: Boolean = true,
     val hudShowStatus: Boolean = true,
     val hudShowClock: Boolean = true,
@@ -84,11 +85,11 @@ data class LauncherSettings(
      *  or beyond it) still swaps, same as a normal drag. */
     val freeTilePlacement: Boolean = false,
     /** Seconds of holding still on a tile before its color menu opens by itself — 1..60. */
-    val colorMenuAutoOpenSeconds: Int = 1,
+    val colorMenuDelayMs: Int = 700,
     /** Seconds of holding still on empty background before the main SETTINGS sheet opens by
      *  itself — 1..60, same shape as [colorMenuAutoOpenSeconds] but for the background long-press
      *  instead of a tile's own long-press. */
-    val mainMenuAutoOpenSeconds: Int = 1,
+    val mainMenuDelayMs: Int = 700,
     /** Per-slot size override as a percent of the global SIZE setting — 50..200. A slot with no
      *  entry here renders at the normal, shared tile size. Set via the tile color menu's own SIZE
      *  slider, independent of position — resizing doesn't move the tile or its neighbors. */
@@ -116,8 +117,19 @@ data class LauncherSettings(
     /** Package names hidden from the swipe-up app search list (long-press an entry there to hide
      *  it). Tiles already assigned to a hidden app keep working — this only trims the search list.
      *  Restored individually from Settings → SYSTEM → HIDDEN APPS. */
-    val hiddenApps: Set<String> = emptySet()
+    val hiddenApps: Set<String> = emptySet(),
+    /** LOCK LAYOUT — tiles can't be dragged around. */
+    val layoutLocked: Boolean = false,
+    /** Shows the fine-grained controls (per-edge margins, delays, milliseconds, …) in Settings. */
+    val advancedSettings: Boolean = false,
+    val hudShowDate: Boolean = false,
+    /** Folder tile names by slot index. A folder without one shows "FOLDER" + its first app. */
+    val folderNames: Map<Int, String> = emptyMap()
 )
+
+/** Long-press delays (press-down to menu), ms. */
+const val MIN_MENU_DELAY_MS = 400
+const val MAX_MENU_DELAY_MS = 3000
 
 /** Rename is meant to shorten a label for a tile, not hold a paragraph — also keeps the picker
  *  list and folder rows from wrapping awkwardly. */
@@ -138,8 +150,15 @@ val BACKGROUND_ANIMATIONS = listOf(
     "NEURO LINKS", "CIRCUIT TRACE", "WARP TUNNEL", "SERVER GRID",
     "THREAT PING MAP", "SHARD DRIFT", "CIPHER SCROLL", "STARFIELD DRIFT", "OLED BLACK",
     "HEX MESH", "RADAR SWEEP", "DATA RAIN", "CRT SCANLINES", "HORIZON GRID",
-    "WAVEFORM", "DATA STREAM", "BINARY NOISE", "ORBITAL RINGS"
+    "WAVEFORM", "DATA STREAM", "BINARY NOISE", "ORBITAL RINGS",
+    // The NEURO family (see NeuroWallpapers.kt) — shown grouped right after NEURO LINKS in the picker.
+    "NEURO · SYNAPSE BLOOM", "NEURO · GRID ROUTER", "NEURO · DEPTH CORTEX", "NEURO · GLITCH NET",
+    "NEURO · TRACE ROUTE", "NEURO · ICE BREAKER", "NEURO · PARALLAX DEPTH", "NEURO · PULSE SYNC",
+    "NEURO · MINIMAL WIRE"
 )
+
+/** First index of the NEURO family block — the picker lists these directly after NEURO LINKS. */
+const val NEURO_VARIANT_FIRST = 18
 
 /** The flat-black "background" — no elements to tint/size, and picking it also paints the real
  *  system wallpaper black. Not the list's lastIndex anymore, hence a named constant. */
@@ -188,8 +207,12 @@ class LauncherPrefs(private val context: Context) {
         val SNAP_MODE = booleanPreferencesKey("snap_mode")
         val FREE_TILE_PLACEMENT = booleanPreferencesKey("free_tile_placement")
         val FREEFORM_POSITIONS = stringSetPreferencesKey("freeform_positions")
-        val COLOR_MENU_AUTO_OPEN_SECONDS = intPreferencesKey("color_menu_auto_open_seconds")
-        val MAIN_MENU_AUTO_OPEN_SECONDS = intPreferencesKey("main_menu_auto_open_seconds")
+        val COLOR_MENU_DELAY_MS = intPreferencesKey("color_menu_delay_ms")
+        val MAIN_MENU_DELAY_MS = intPreferencesKey("main_menu_delay_ms")
+        val LAYOUT_LOCKED = booleanPreferencesKey("layout_locked")
+        val ADVANCED_SETTINGS = booleanPreferencesKey("advanced_settings")
+        val HUD_SHOW_DATE = booleanPreferencesKey("hud_show_date")
+        val FOLDER_NAMES = stringSetPreferencesKey("folder_names")
         val TILE_SIZE_OVERRIDES = stringSetPreferencesKey("tile_size_overrides")
         val TILE_ICON_OVERRIDES = stringSetPreferencesKey("tile_icon_overrides")
         val ALWAYS_SHOW_GRID = booleanPreferencesKey("always_show_grid")
@@ -204,8 +227,8 @@ class LauncherPrefs(private val context: Context) {
 
     val settings: Flow<LauncherSettings> = context.dataStore.data.map { prefs ->
         LauncherSettings(
-            hexSizeDp = prefs[Keys.HEX_SIZE] ?: 100,
-            hexCount = (prefs[Keys.HEX_COUNT] ?: 37).coerceIn(1, MAX_HEX_COUNT),
+            hexSizeDp = prefs[Keys.HEX_SIZE] ?: 84,
+            hexCount = (prefs[Keys.HEX_COUNT] ?: 31).coerceIn(1, MAX_HEX_COUNT),
             hudVisible = prefs[Keys.HUD_VISIBLE] ?: true,
             hudShowStatus = prefs[Keys.HUD_SHOW_STATUS] ?: true,
             hudShowClock = prefs[Keys.HUD_SHOW_CLOCK] ?: true,
@@ -267,8 +290,8 @@ class LauncherPrefs(private val context: Context) {
                     idx to (x to y)
                 }
                 .toMap(),
-            colorMenuAutoOpenSeconds = (prefs[Keys.COLOR_MENU_AUTO_OPEN_SECONDS] ?: 1).coerceIn(1, 60),
-            mainMenuAutoOpenSeconds = (prefs[Keys.MAIN_MENU_AUTO_OPEN_SECONDS] ?: 1).coerceIn(1, 60),
+            colorMenuDelayMs = (prefs[Keys.COLOR_MENU_DELAY_MS] ?: 700).coerceIn(MIN_MENU_DELAY_MS, MAX_MENU_DELAY_MS),
+            mainMenuDelayMs = (prefs[Keys.MAIN_MENU_DELAY_MS] ?: 700).coerceIn(MIN_MENU_DELAY_MS, MAX_MENU_DELAY_MS),
             tileSizeOverrides = (prefs[Keys.TILE_SIZE_OVERRIDES] ?: emptySet())
                 .mapNotNull { entry ->
                     val i = entry.indexOf('|')
@@ -292,7 +315,16 @@ class LauncherPrefs(private val context: Context) {
             marginStartDp = (prefs[Keys.MARGIN_START] ?: 32).coerceIn(0, 200),
             marginEndDp = (prefs[Keys.MARGIN_END] ?: 32).coerceIn(0, 200),
             hideEmptyTiles = prefs[Keys.HIDE_EMPTY_TILES] ?: false,
-            hiddenApps = prefs[Keys.HIDDEN_APPS] ?: emptySet()
+            hiddenApps = prefs[Keys.HIDDEN_APPS] ?: emptySet(),
+            layoutLocked = prefs[Keys.LAYOUT_LOCKED] ?: false,
+            advancedSettings = prefs[Keys.ADVANCED_SETTINGS] ?: false,
+            hudShowDate = prefs[Keys.HUD_SHOW_DATE] ?: false,
+            folderNames = (prefs[Keys.FOLDER_NAMES] ?: emptySet())
+                .mapNotNull { entry ->
+                    val i = entry.indexOf('|')
+                    if (i < 0) null else entry.substring(0, i).toIntOrNull()?.let { it to entry.substring(i + 1) }
+                }
+                .toMap()
         )
     }
 
@@ -444,8 +476,9 @@ class LauncherPrefs(private val context: Context) {
             prefs[Keys.FREE_POSITION_MODE] = d.freePositionMode
             prefs[Keys.SNAP_MODE] = d.snapMode
             prefs[Keys.FREE_TILE_PLACEMENT] = d.freeTilePlacement
-            prefs[Keys.COLOR_MENU_AUTO_OPEN_SECONDS] = d.colorMenuAutoOpenSeconds
-            prefs[Keys.MAIN_MENU_AUTO_OPEN_SECONDS] = d.mainMenuAutoOpenSeconds
+            prefs[Keys.COLOR_MENU_DELAY_MS] = d.colorMenuDelayMs
+            prefs[Keys.MAIN_MENU_DELAY_MS] = d.mainMenuDelayMs
+            prefs[Keys.HUD_SHOW_DATE] = d.hudShowDate
             prefs[Keys.ALWAYS_SHOW_GRID] = d.alwaysShowGrid
             prefs[Keys.TILE_SPACING] = d.tileSpacingDp
             prefs[Keys.MARGIN_TOP] = d.marginTopDp
@@ -478,12 +511,12 @@ class LauncherPrefs(private val context: Context) {
         }
     }
 
-    suspend fun setColorMenuAutoOpenSeconds(seconds: Int) {
-        context.dataStore.edit { it[Keys.COLOR_MENU_AUTO_OPEN_SECONDS] = seconds.coerceIn(1, 60) }
+    suspend fun setColorMenuDelayMs(ms: Int) {
+        context.dataStore.edit { it[Keys.COLOR_MENU_DELAY_MS] = ms.coerceIn(MIN_MENU_DELAY_MS, MAX_MENU_DELAY_MS) }
     }
 
-    suspend fun setMainMenuAutoOpenSeconds(seconds: Int) {
-        context.dataStore.edit { it[Keys.MAIN_MENU_AUTO_OPEN_SECONDS] = seconds.coerceIn(1, 60) }
+    suspend fun setMainMenuDelayMs(ms: Int) {
+        context.dataStore.edit { it[Keys.MAIN_MENU_DELAY_MS] = ms.coerceIn(MIN_MENU_DELAY_MS, MAX_MENU_DELAY_MS) }
     }
 
     /** null clears the override, reverting the slot to the shared SIZE setting. */
@@ -570,6 +603,26 @@ class LauncherPrefs(private val context: Context) {
     }
 
     /**
+     * Swaps the contents of two slots in ONE DataStore edit. Doing it as two [setSlotApps] calls
+     * meant two writes and two emissions — in between, the moved app was missing from the grid
+     * (a visible flicker), and a process death between the two writes lost it from both slots.
+     */
+    suspend fun swapSlots(from: Int, to: Int) {
+        if (from == to) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.SLOT_APPS] ?: emptySet()
+            prefs[Keys.SLOT_APPS] = current.mapTo(LinkedHashSet()) { entry ->
+                val i = entry.indexOf('|')
+                when (if (i < 0) null else entry.substring(0, i).toIntOrNull()) {
+                    from -> "$to${entry.substring(i)}"
+                    to -> "$from${entry.substring(i)}"
+                    else -> entry
+                }
+            }
+        }
+    }
+
+    /**
      * Replaces the full set of apps occupying a grid slot — an empty list clears it.
      * Also strips [packageNames] out of every OTHER slot first, since an app can only
      * live in one slot at a time — otherwise a re-assigned app stays dangling in its old
@@ -586,4 +639,121 @@ class LauncherPrefs(private val context: Context) {
             prefs[Keys.SLOT_APPS] = current
         }
     }
+
+    suspend fun setLayoutLocked(locked: Boolean) {
+        context.dataStore.edit { it[Keys.LAYOUT_LOCKED] = locked }
+    }
+
+    suspend fun setAdvancedSettings(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.ADVANCED_SETTINGS] = enabled }
+    }
+
+    suspend fun setHudShowDate(visible: Boolean) {
+        context.dataStore.edit { it[Keys.HUD_SHOW_DATE] = visible }
+    }
+
+    /** Blank or null clears the name. */
+    suspend fun setFolderName(slotIndex: Int, name: String?) {
+        val trimmed = name?.trim()?.take(MAX_CUSTOM_APP_NAME_LENGTH)
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.FOLDER_NAMES] ?: emptySet()).filterNot { it.startsWith("$slotIndex|") }.toMutableSet()
+            if (!trimmed.isNullOrEmpty()) current += "$slotIndex|$trimmed"
+            prefs[Keys.FOLDER_NAMES] = current
+        }
+    }
+
+    /** AUTO-FILL: puts one app into each given empty slot, in one write. */
+    suspend fun fillSlots(assignments: Map<Int, String>) {
+        if (assignments.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.SLOT_APPS] ?: emptySet()).toMutableSet()
+            val taken = current.map { it.substringAfter('|') }.toSet()
+            val occupied = current.mapNotNull { it.substringBefore('|').toIntOrNull() }.toSet()
+            assignments.forEach { (slot, pkg) -> if (slot !in occupied && pkg !in taken) current += "$slot|$pkg" }
+            prefs[Keys.SLOT_APPS] = current
+        }
+    }
+
+    /** Applies an icon pack to every app it has an icon for (null pack = remove all pack icons,
+     *  keeping LAUN's own built-in glyph choices). One write for the whole set. */
+    suspend fun applyIconPackToAll(iconPackPackage: String?, matches: Map<String, String>) {
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.TILE_ICON_OVERRIDES] ?: emptySet())
+                .filter { entry -> entry.split('|', limit = 3).getOrNull(1) == BUILTIN_ICON_PACK }
+                .toMutableSet()
+            if (iconPackPackage != null) {
+                val builtinPkgs = current.map { it.substringBefore('|') }.toSet()
+                matches.forEach { (pkg, drawable) -> if (pkg !in builtinPkgs) current += "$pkg|$iconPackPackage|$drawable" }
+            }
+            prefs[Keys.TILE_ICON_OVERRIDES] = current
+        }
+    }
+
+    /** One-tap looks: sets background, reveal animation and HUD together. */
+    suspend fun applyPreset(preset: LookPreset) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.BACKGROUND_ANIMATION] = preset.background
+            prefs[Keys.SHOW_WALLPAPER] = false
+            prefs[Keys.REVEAL_ANIMATION] = preset.reveal
+            prefs[Keys.ANIMATION_SPEED] = preset.speed
+            prefs[Keys.BACKGROUND_OPACITY] = 100
+            prefs[Keys.BACKGROUND_INTENSITY] = preset.intensity
+            prefs[Keys.BACKGROUND_EFFECT_SIZE] = 100
+            if (preset.color != null) prefs[Keys.BACKGROUND_COLOR] = preset.color else prefs.remove(Keys.BACKGROUND_COLOR)
+            prefs[Keys.HUD_VISIBLE] = true
+            prefs[Keys.HUD_SHOW_CLOCK_MILLIS] = preset.millis
+            prefs[Keys.HUD_SHOW_CURSOR] = preset.cursor
+            prefs[Keys.SHOW_APP_ICONS] = preset.icons
+        }
+    }
+
+    /** Everything — settings and home-screen layout — as JSON, for EXPORT/IMPORT. */
+    suspend fun exportJson(): String {
+        val prefs = context.dataStore.data.first()
+        val root = org.json.JSONObject()
+        root.put("laun_backup", 1)
+        val values = org.json.JSONObject()
+        prefs.asMap().forEach { (key, v) ->
+            val o = org.json.JSONObject()
+            when (v) {
+                is Boolean -> { o.put("t", "b"); o.put("v", v) }
+                is Int -> { o.put("t", "i"); o.put("v", v) }
+                is String -> { o.put("t", "s"); o.put("v", v) }
+                is Set<*> -> { o.put("t", "ss"); o.put("v", org.json.JSONArray(v.map { it.toString() })) }
+                else -> return@forEach
+            }
+            values.put(key.name, o)
+        }
+        root.put("values", values)
+        return root.toString(2)
+    }
+
+    /** Replaces everything with a backup made by [exportJson]. Returns false for a bad file. */
+    suspend fun importJson(json: String): Boolean {
+        val values = runCatching { org.json.JSONObject(json).takeIf { it.has("laun_backup") }?.getJSONObject("values") }.getOrNull() ?: return false
+        context.dataStore.edit { prefs ->
+            prefs.clear()
+            values.keys().forEach { name ->
+                val o = values.getJSONObject(name)
+                when (o.getString("t")) {
+                    "b" -> prefs[booleanPreferencesKey(name)] = o.getBoolean("v")
+                    "i" -> prefs[intPreferencesKey(name)] = o.getInt("v")
+                    "s" -> prefs[stringPreferencesKey(name)] = o.getString("v")
+                    "ss" -> { val a = o.getJSONArray("v"); prefs[stringSetPreferencesKey(name)] = (0 until a.length()).map { a.getString(it) }.toSet() }
+                }
+            }
+        }
+        return true
+    }
+}
+
+/** Quick looks offered at the top of Settings. */
+enum class LookPreset(
+    val label: String, val background: Int, val reveal: Int, val speed: Int, val intensity: Int,
+    val color: String?, val millis: Boolean, val cursor: Boolean, val icons: Boolean
+) {
+    MINIMAL("MINIMAL", -1, 1, 35, 100, null, false, false, false),
+    NEURO("NEURO", 0, 0, 50, 110, null, false, true, false),
+    DATA("DATA", 11, 8, 50, 100, "#00E5FF", true, true, false),
+    RETRO("RETRO", 13, 9, 50, 100, "#FF2FB0", false, true, true)
 }

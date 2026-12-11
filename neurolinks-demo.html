@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LAUN — Neuro Links · 10 Varianten</title>
+<style>
+  @font-face { font-family: "JBM"; src: url("app/src/main/res/font/jetbrains_mono_regular.ttf"); }
+  @font-face { font-family: "Chakra"; src: url("app/src/main/res/font/chakra_petch_semibold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Chakra"; src: url("app/src/main/res/font/chakra_petch_regular.ttf"); font-weight: 400; }
+  :root { --fg: #fff; --dim: #666; --dim2: #3a3a3a; --bg: #000; --bg2: #0d0d0d; --border: #2a2a2a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: "Chakra", system-ui, sans-serif; }
+  header { padding: 32px 40px 8px; display: flex; flex-wrap: wrap; align-items: end; gap: 24px 48px; }
+  header h1 { font-weight: 600; letter-spacing: .12em; font-size: 22px; margin: 0; }
+  header p { margin: 6px 0 0; color: var(--dim); font-family: "JBM", monospace; font-size: 12px; letter-spacing: .04em; }
+  .controls { display: flex; gap: 8px; align-items: center; font-family: "JBM", monospace; font-size: 11px; color: var(--dim); letter-spacing: .08em; }
+  .controls button { background: var(--bg2); border: 1px solid var(--border); color: var(--fg); font: inherit; padding: 6px 10px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+  .controls button.on { border-color: var(--fg); }
+  .swatch { width: 10px; height: 10px; display: inline-block; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 28px; padding: 24px 40px 140px; }
+  .card { border: 1px solid var(--border); background: var(--bg2); display: flex; flex-direction: column; transition: border-color .15s; }
+  .card.picked { border-color: var(--fg); }
+  .phone { position: relative; aspect-ratio: 9 / 19.5; background: #000; overflow: hidden; cursor: zoom-in; }
+  .phone canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; font-family: "JBM", monospace; font-size: 9px; color: #fff; pointer-events: none; }
+  .hud .mid { color: #fff; } .hud .mid b { color: var(--dim); font-weight: 400; margin-right: 4px; }
+  .hud .cur { display: inline-block; width: 5px; height: 8px; background: #fff; margin-left: 4px; vertical-align: -1px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .meta { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .meta .row { display: flex; align-items: baseline; gap: 10px; }
+  .meta .num { font-family: "JBM", monospace; font-size: 11px; color: var(--dim); }
+  .meta h3 { margin: 0; font-weight: 600; letter-spacing: .1em; font-size: 15px; }
+  .meta p { margin: 0; color: #9a9a9a; font-size: 13px; line-height: 1.45; flex: 1; }
+  .pick { display: flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--border); padding: 9px; font-family: "JBM", monospace; font-size: 11px; letter-spacing: .12em; cursor: pointer; user-select: none; color: var(--dim); }
+  .pick input { display: none; }
+  .card.picked .pick { border-color: var(--fg); color: var(--fg); background: #161616; }
+  footer { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.92); border-top: 1px solid var(--border); padding: 14px 40px; display: flex; gap: 20px; align-items: center; font-family: "JBM", monospace; font-size: 12px; letter-spacing: .06em; backdrop-filter: blur(6px); }
+  footer .sel { flex: 1; color: var(--dim); } footer .sel b { color: var(--fg); font-weight: 400; }
+  footer button { background: var(--fg); color: #000; border: 0; font: inherit; padding: 9px 16px; cursor: pointer; letter-spacing: .1em; }
+  footer button:disabled { background: var(--dim2); color: var(--dim); cursor: default; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.94); display: none; align-items: center; justify-content: center; z-index: 10; cursor: zoom-out; }
+  .overlay.show { display: flex; }
+  .overlay .phone { height: 92vh; cursor: zoom-out; border: 1px solid var(--border); }
+  .overlay .label { position: absolute; left: 32px; bottom: 28px; font-family: "JBM", monospace; font-size: 12px; color: var(--dim); letter-spacing: .1em; }
+  .overlay .label b { color: var(--fg); font-weight: 400; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>NEURO LINKS · 10 VARIANTEN</h1>
+    <p>Auswählen, was in die App soll · Klick aufs Display = Vollbild · Logik pro Variante 1:1 nach Kotlin portierbar</p>
+  </div>
+  <div class="controls" id="tints">TINT</div>
+  <div class="controls" id="speeds">TEMPO</div>
+</header>
+<main id="grid"></main>
+<footer>
+  <div class="sel" id="sel">Noch nichts ausgewählt.</div>
+  <button id="copy" disabled>AUSWAHL KOPIEREN</button>
+</footer>
+<div class="overlay" id="overlay">
+  <div class="phone" id="bigPhone"></div>
+  <div class="label" id="bigLabel"></div>
+</div>
+
+<script>
+"use strict";
+// ============================================================ SHARED ============================================================
+const TAU = Math.PI * 2;
+const rnd = Math.random;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth01 = v => { const x = clamp(v, 0, 1); return x * x * (3 - 2 * x); };
+const hex4 = () => Array.from({ length: 4 }, () => "0123456789ABCDEF"[(rnd() * 16) | 0]).join("");
+
+const TINTS = { WHITE: [255, 255, 255], CYAN: [0, 229, 255], MAGENTA: [255, 45, 154], AMBER: [255, 176, 0], RED: [255, 45, 60] };
+let tint = TINTS.WHITE;
+let speedMul = 1;
+const col = a => `rgba(${tint[0]},${tint[1]},${tint[2]},${clamp(a, 0, 1).toFixed(3)})`;
+
+function hash(x, y, s) {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h & 0xffffff) / 16777215;
+}
+function vnoise(x, y, s) {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s);
+  const top = a + (b - a) * sx, bot = c + (d - c) * sx;
+  return top + (bot - top) * sy;
+}
+
+// Tinted additive glow sprite (rebuilt only when the tint changes).
+let glowSprite = null, glowKey = "";
+function getGlow() {
+  const k = tint.join();
+  if (k !== glowKey) {
+    const c = document.createElement("canvas"); c.width = c.height = 128;
+    const g = c.getContext("2d");
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    const [r, gg, b] = tint;
+    [[0, 1], [0.1, 0.55], [0.32, 0.19], [0.62, 0.05], [1, 0]].forEach(([o, a]) => gr.addColorStop(o, `rgba(${r},${gg},${b},${a})`));
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    glowSprite = c; glowKey = k;
+  }
+  return glowSprite;
+}
+function glow(ctx, x, y, r, a) {
+  if (a <= 0.004 || r < 1) return;
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = Math.min(1, a);
+  ctx.drawImage(getGlow(), x - r, y - r, 2 * r, 2 * r);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+}
+function line(ctx, x1, y1, x2, y2, a, w, cap = "butt") {
+  if (a <= 0.003) return;
+  ctx.strokeStyle = col(a); ctx.lineWidth = w; ctx.lineCap = cap;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+}
+function dot(ctx, x, y, r, a) { if (a <= 0.003) return; ctx.fillStyle = col(a); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
+function ring(ctx, x, y, r, a, w) { if (a <= 0.003) return; ctx.strokeStyle = col(a); ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke(); }
+function brackets(ctx, x, y, r, arm, a, w) {
+  if (a <= 0.003) return;
+  ctx.strokeStyle = col(a); ctx.lineWidth = w; ctx.lineCap = "butt"; ctx.beginPath();
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    const cx = x + sx * r, cy = y + sy * r;
+    ctx.moveTo(cx - sx * arm, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy - sy * arm);
+  }
+  ctx.stroke();
+}
+function text(ctx, s, x, y, a, size, align = "left") {
+  if (a <= 0.003) return;
+  ctx.fillStyle = col(a); ctx.font = `${size}px JBM, monospace`; ctx.textAlign = align; ctx.textBaseline = "alphabetic";
+  ctx.fillText(s, x, y);
+}
+function hexPath(ctx, x, y, r, rot) {
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = rot + i * Math.PI / 3 - Math.PI / 2;
+    const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+    i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+  }
+  ctx.closePath();
+}
+function vignette(ctx, S) {
+  if (!S.vig) {
+    const g = ctx.createRadialGradient(S.w / 2, S.h / 2, 0, S.w / 2, S.h / 2, Math.hypot(S.w, S.h) / 2);
+    g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.5, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.72)");
+    S.vig = g;
+  }
+  ctx.fillStyle = S.vig; ctx.fillRect(0, 0, S.w, S.h);
+}
+function dotGrid(ctx, S, gs, a) {
+  ctx.fillStyle = col(a);
+  const r = 0.65 * S.u;
+  for (let y = gs / 2; y < S.h; y += gs) for (let x = gs / 2; x < S.w; x += gs) ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+}
+function scanLine(ctx, S, t, periodMs) {
+  const span = S.h + 160 * S.u;
+  const y = ((t / periodMs) % 1) * span - 80 * S.u;
+  const g = ctx.createLinearGradient(0, y - 90 * S.u, 0, y);
+  g.addColorStop(0, col(0)); g.addColorStop(1, col(0.035));
+  ctx.fillStyle = g; ctx.fillRect(0, y - 90 * S.u, S.w, 90 * S.u);
+  line(ctx, 0, y, S.w, y, 0.16, 1);
+  return y;
+}
+
+function makeNodes(n, S, zMin = 0.3) {
+  return Array.from({ length: n }, () => ({ x: rnd() * S.w, y: rnd() * S.h, z: zMin + rnd() * (1 - zMin), vx: 0, vy: 0, flashT: -1e9, flashE: 0, lockT: -1e9 }));
+}
+/** Curl-noise drift (divergence-free: swirls without clumping), wrapped well off-screen. */
+function drift(nodes, S, t, dt, speedDp, seed, margin) {
+  const flow = 1 / (260 * S.u), ease = Math.min(1, dt / 1000 * 0.6), e = 0.05;
+  for (const n of nodes) {
+    const nx = n.x * flow, ny = n.y * flow + t * 0.00003;
+    const dndx = (vnoise(nx + e, ny, seed) - vnoise(nx - e, ny, seed)) / (2 * e);
+    const dndy = (vnoise(nx, ny + e, seed) - vnoise(nx, ny - e, seed)) / (2 * e);
+    const sp = speedDp * S.u * (0.5 + 0.7 * n.z);
+    n.vx += (dndy * sp - n.vx) * ease; n.vy += (-dndx * sp - n.vy) * ease;
+    n.x += n.vx * dt / 1000; n.y += n.vy * dt / 1000;
+    if (n.x < -margin) n.x += S.w + 2 * margin; else if (n.x > S.w + margin) n.x -= S.w + 2 * margin;
+    if (n.y < -margin) n.y += S.h + 2 * margin; else if (n.y > S.h + margin) n.y -= S.h + 2 * margin;
+  }
+}
+function drawLinks(ctx, nodes, link, S, aMul = 0.24, extra = null) {
+  const l2 = link * link;
+  for (let a = 0; a < nodes.length; a++) for (let b = a + 1; b < nodes.length; b++) {
+    const A = nodes[a], B = nodes[b], dx = A.x - B.x, dy = A.y - B.y, d2 = dx * dx + dy * dy;
+    if (d2 >= l2) continue;
+    const str = 1 - Math.sqrt(d2) / link, depth = Math.min(A.z, B.z);
+    const boost = extra ? extra(A, B) : 0;
+    line(ctx, A.x, A.y, B.x, B.y, str * str * aMul * depth + boost, (0.4 + 0.6 * depth) * S.u);
+  }
+}
+/** One cascade step: flash node k and send packets to its nearest neighbors (4, then 2, then stop). */
+function fireNode(st, k, from, e, t, link2, S, speedDp, fans = [4, 2], maxSig = 14) {
+  const nodes = st.nodes, n = nodes[k];
+  if (from >= 0 && t - n.flashT < 1500) return;
+  n.flashT = t; n.flashE = e;
+  const fan = e >= 0.9 ? fans[0] : e >= 0.5 ? fans[1] : 0;
+  if (!fan) return;
+  const near = [];
+  for (let j = 0; j < nodes.length; j++) {
+    if (j === k || j === from) continue;
+    const dx = n.x - nodes[j].x, dy = n.y - nodes[j].y, d2 = dx * dx + dy * dy;
+    if (d2 < link2) near.push([j, d2]);
+  }
+  near.sort((a, b) => a[1] - b[1]);
+  for (const [j, d2] of near.slice(0, fan)) {
+    if (st.signals.length >= maxSig) break;
+    st.signals.push({ a: k, b: j, start: t, dur: 150 + Math.sqrt(d2) / (speedDp * S.u) * 1000, e: e * 0.65 });
+  }
+}
+function stepSignals(st, t, link2, onArrive, draw) {
+  for (let i = st.signals.length - 1; i >= 0; i--) {
+    const s = st.signals[i], A = st.nodes[s.a], B = st.nodes[s.b];
+    const dx = B.x - A.x, dy = B.y - A.y;
+    if (dx * dx + dy * dy > link2 * 1.6) { st.signals.splice(i, 1); continue; }
+    const p = (t - s.start) / s.dur;
+    if (p >= 1) { st.signals.splice(i, 1); onArrive(s); continue; }
+    draw(s, A, B, p);
+  }
+}
+function drawPacket(ctx, S, A, B, p, e, tail = 0.25) {
+  const dx = B.x - A.x, dy = B.y - A.y, q = Math.max(0, p - tail);
+  line(ctx, A.x, A.y, B.x, B.y, 0.3 * e, 1.1 * S.u);
+  line(ctx, A.x + dx * q, A.y + dy * q, A.x + dx * p, A.y + dy * p, 0.75 * e, 1.7 * S.u, "round");
+  glow(ctx, A.x + dx * p, A.y + dy * p, 14 * S.u, 0.75 * e);
+  dot(ctx, A.x + dx * p, A.y + dy * p, 1.7 * S.u, 1);
+}
+function flashRing(ctx, S, n, t) {
+  const age = t - n.flashT;
+  if (age >= 0 && age < 900) { const q = age / 900; ring(ctx, n.x, n.y, (4 + 20 * q) * S.u, (1 - q) * 0.55 * n.flashE, S.u); }
+}
+const flashOf = (n, t, decay = 900) => n.flashE * Math.exp(-(t - n.flashT) / decay);
+const density = (S, per, lo, hi) => clamp(Math.round((S.w * S.h) / (S.u * S.u) / per), lo, hi);
+
+// ============================================================ VARIANTS ============================================================
+const VARIANTS = [];
+
+// ---------------------------------------------------------------- 01 HUB RETICLE (current app version)
+VARIANTS.push({
+  name: "HUB RETICLE",
+  desc: "Aktueller App-Stand. Hubs mit rotierendem Fadenkreuz und Hex-ID, eine ruhige Kaskade alle paar Sekunden, Scanlinie markiert Knoten.",
+  create(S) {
+    const nodes = makeNodes(density(S, 7500, 28, 64), S);
+    const HUBS = 5;
+    for (let i = 0; i < HUBS; i++) nodes[i].z = 1;
+    const labels = Array.from({ length: HUBS }, () => "0x" + hex4());
+    const st = { nodes, signals: [], nextFire: 1500, lastScan: -1e9, seed: (rnd() * 1e6) | 0 };
+    const link = 145 * S.u, link2 = link * link;
+    return (ctx, t, dt) => {
+      drift(nodes, S, t, dt, 7, st.seed, link);
+      dotGrid(ctx, S, 26 * S.u, 0.06);
+      const scanY = scanLine(ctx, S, t, 11000);
+      if (scanY > st.lastScan) for (const n of nodes) if (n.y > st.lastScan && n.y <= scanY && n.z > 0.55) n.lockT = t;
+      st.lastScan = scanY;
+      drawLinks(ctx, nodes, link, S);
+      if (t >= st.nextFire) { fireNode(st, (rnd() * HUBS) | 0, -1, 1, t, link2, S, 120); st.nextFire = t + 3500 + rnd() * 3000; }
+      stepSignals(st, t, link2, s => fireNode(st, s.b, s.a, s.e, t, link2, S, 120), (s, A, B, p) => drawPacket(ctx, S, A, B, p, s.e));
+      nodes.forEach((n, k) => {
+        const f = flashOf(n, t);
+        flashRing(ctx, S, n, t);
+        const lock = Math.max(f, 0.6 * Math.exp(-(t - n.lockT) / 1100));
+        brackets(ctx, n.x, n.y, (7 + 3 * n.z) * S.u, 3 * S.u, lock * 0.8, S.u);
+        if (k < HUBS) {
+          glow(ctx, n.x, n.y, (20 + 22 * f) * S.u, 0.2 + 0.6 * f);
+          ring(ctx, n.x, n.y, 7 * S.u, 0.28 + 0.5 * f, S.u);
+          const rot = (t * 0.025 * (k % 2 ? -1 : 1) + k * 40) * Math.PI / 180;
+          ctx.strokeStyle = col(0.45 + 0.4 * f); ctx.lineWidth = 1.2 * S.u; ctx.lineCap = "round";
+          for (let m = 0; m < 3; m++) { ctx.beginPath(); ctx.arc(n.x, n.y, 11 * S.u, rot + m * TAU / 3, rot + m * TAU / 3 + 0.84); ctx.stroke(); }
+          dot(ctx, n.x, n.y, 2.4 * S.u, 0.95);
+          const lx = n.x + 15 * S.u, ly = n.y - 15 * S.u;
+          line(ctx, n.x + 8 * S.u, n.y - 8 * S.u, lx, ly, 0.3, 0.8 * S.u);
+          line(ctx, lx, ly, lx + 38 * S.u, ly, 0.3, 0.8 * S.u);
+          text(ctx, labels[k], lx, ly - 3 * S.u, 0.45 + 0.5 * f, 8.5 * S.u);
+        } else {
+          if (n.z > 0.75 || f > 0.03) glow(ctx, n.x, n.y, (7 * n.z + 18 * f) * S.u, 0.08 * n.z + 0.7 * f);
+          dot(ctx, n.x, n.y, (0.8 + 1.3 * n.z) * S.u * (1 + 0.6 * f), 0.2 + 0.5 * n.z + f);
+        }
+      });
+    };
+  }
+});
+
+// ---------------------------------------------------------------- 02 SYNAPSE BLOOM
+VARIANTS.push({
+  name: "SYNAPSE BLOOM",
+  desc: "Organisch: Zellkörper mit Dendriten, geschwungene Axone, die leicht atmen. Langsame Aktionspotenziale mit langem Lichtschweif.",
+  create(S) {
+    const nodes = makeNodes(density(S, 11000, 20, 44), S, 0.35);
+    nodes.forEach(n => { n.dend = Array.from({ length: 4 + ((rnd() * 4) | 0) }, () => ({ a: rnd() * TAU, l: (8 + rnd() * 16), c: (rnd() - 0.5) * 0.9 })); });
+    const st = { nodes, signals: [], nextFire: 1200, seed: (rnd() * 1e6) | 0 };
+    const link = 150 * S.u, link2 = link * link;
+    const ctrl = (A, B, t, ia, ib) => {
+      const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1;
+      const k = Math.sin(t * 0.00035 + hash(Math.min(ia, ib), Math.max(ia, ib), 3) * 20) * 0.22 * d;
+      return [mx - dy / d * k, my + dx / d * k];
+    };
+    const bez = (A, C, B, q) => [(1 - q) * (1 - q) * A.x + 2 * (1 - q) * q * C[0] + q * q * B.x, (1 - q) * (1 - q) * A.y + 2 * (1 - q) * q * C[1] + q * q * B.y];
+    return (ctx, t, dt) => {
+      drift(nodes, S, t, dt, 5, st.seed, link);
+      for (let a = 0; a < nodes.length; a++) for (let b = a + 1; b < nodes.length; b++) {
+        const A = nodes[a], B = nodes[b], d2 = (A.x - B.x) ** 2 + (A.y - B.y) ** 2;
+        if (d2 >= link2) continue;
+        const str = 1 - Math.sqrt(d2) / link, depth = Math.min(A.z, B.z), C = ctrl(A, B, t, a, b);
+        ctx.strokeStyle = col(str * str * 0.26 * depth); ctx.lineWidth = (0.5 + 0.9 * depth * str) * S.u;
+        ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.quadraticCurveTo(C[0], C[1], B.x, B.y); ctx.stroke();
+      }
+      if (t >= st.nextFire) {
+        const cands = nodes.map((n, i) => i).filter(i => nodes[i].z > 0.6);
+        fireNode(st, cands[(rnd() * cands.length) | 0] ?? 0, -1, 1, t, link2, S, 85, [3, 1]);
+        st.nextFire = t + 2600 + rnd() * 2400;
+      }
+      stepSignals(st, t, link2, s => fireNode(st, s.b, s.a, s.e, t, link2, S, 85, [3, 1]), (s, A, B, p) => {
+        const C = ctrl(A, B, t, s.a, s.b);
+        let [px, py] = bez(A, C, B, Math.max(0, p - 0.4));
+        for (let k = 1; k <= 12; k++) {
+          const q = Math.max(0, p - 0.4 + 0.4 * k / 12), [x, y] = bez(A, C, B, q);
+          line(ctx, px, py, x, y, (k / 12) ** 2 * 0.8 * s.e, (0.8 + 1.2 * k / 12) * S.u, "round");
+          px = x; py = y;
+        }
+        glow(ctx, px, py, 16 * S.u, 0.8 * s.e);
+        dot(ctx, px, py, 1.8 * S.u, 1);
+      });
+      for (const n of nodes) {
+        const f = flashOf(n, t, 1300);
+        glow(ctx, n.x, n.y, (14 * n.z + 30 * f) * S.u, 0.1 * n.z + 0.55 * f);
+        ctx.strokeStyle = col((0.18 + 0.45 * f) * n.z); ctx.lineWidth = 0.8 * S.u; ctx.lineCap = "round";
+        for (const d of n.dend) {
+          const a = d.a + Math.sin(t * 0.0006 + d.a * 3) * 0.12, l = d.l * S.u * (0.6 + 0.6 * n.z);
+          const ex = n.x + Math.cos(a) * l, ey = n.y + Math.sin(a) * l;
+          const cx = n.x + Math.cos(a + d.c) * l * 0.6, cy = n.y + Math.sin(a + d.c) * l * 0.6;
+          ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
+        }
+        dot(ctx, n.x, n.y, (1.6 + 2.2 * n.z) * S.u * (1 + 0.5 * f), 0.35 + 0.5 * n.z + f);
+        dot(ctx, n.x, n.y, 0.9 * S.u, 0.9);
+      }
+    };
+  }
+});
+
+// ---------------------------------------------------------------- 03 GRID ROUTER
+VARIANTS.push({
+  name: "GRID ROUTER",
+  desc: "Netrunner-Karte: Router auf einem Raster, Verbindungen im 45°-Platinen-Routing. Datenpakete wandern Hop für Hop durchs Netz.",
+  create(S) {
+    const g = 30 * S.u, cols = Math.floor(S.w / g), rows = Math.floor(S.h / g);
+    const ox = (S.w - (cols - 1) * g) / 2, oy = (S.h - (rows - 1) * g) / 2;
+    const P = (c, r) => ({ x: ox + c * g, y: oy + r * g });
+    const cells = [], taken = new Set();
+    const target = Math.round(cols * rows * 0.07);
+    for (let tries = 0; cells.length < target && tries < 4000; tries++) {
+      const c = 1 + ((rnd() * (cols - 2)) | 0), r = 2 + ((rnd() * (rows - 3)) | 0);
+      let ok = true;
+      for (let dc = -1; dc <= 1 && ok; dc++) for (let dr = -1; dr <= 1; dr++) if (taken.has((c + dc) + "," + (r + dr))) { ok = false; break; }
+      if (!ok) continue;
+      taken.add(c + "," + r);
+      cells.push({ c, r, ...P(c, r), core: rnd() < 0.22, label: "R-" + String((cells.length + 1)).padStart(2, "0"), flashT: -1e9 });
+    }
+    const edges = [], adj = cells.map(() => []);
+    cells.forEach((A, i) => {
+      cells.map((B, j) => [j, Math.abs(A.c - B.c) + Math.abs(A.r - B.r)]).filter(([j, d]) => j !== i && d <= 7).sort((a, b) => a[1] - b[1]).slice(0, 3).forEach(([j]) => {
+        if (adj[i].some(e => e.to === j)) return;
+        const B = cells[j];
+        const dc = B.c - A.c, dr = B.r - A.r, ad = Math.min(Math.abs(dc), Math.abs(dr)), major = Math.abs(dc) > Math.abs(dr) ? "c" : "r";
+        const straight = Math.max(Math.abs(dc), Math.abs(dr)) - ad, s1 = Math.floor(straight / 2);
+        const sc = Math.sign(dc), sr = Math.sign(dr);
+        const pts = [[A.c, A.r]];
+        let c = A.c, r = A.r;
+        if (major === "c") c += sc * s1; else r += sr * s1; pts.push([c, r]);
+        c += sc * ad; r += sr * ad; pts.push([c, r]);
+        pts.push([B.c, B.r]);
+        const poly = pts.map(([pc, pr]) => P(pc, pr));
+        const lens = [0]; for (let k = 1; k < poly.length; k++) lens.push(lens[k - 1] + Math.hypot(poly[k].x - poly[k - 1].x, poly[k].y - poly[k - 1].y));
+        const e = { a: i, b: j, poly, lens, len: lens[lens.length - 1] };
+        edges.push(e); adj[i].push({ to: j, e, fwd: true }); adj[j].push({ to: i, e, fwd: false });
+      });
+    });
+    const at = (e, d, fwd) => {
+      d = clamp(fwd ? d : e.len - d, 0, e.len);
+      let k = 1; while (k < e.lens.length - 1 && e.lens[k] < d) k++;
+      const a = e.poly[k - 1], b = e.poly[k], seg = e.lens[k] - e.lens[k - 1] || 1, q = (d - e.lens[k - 1]) / seg;
+      return [a.x + (b.x - a.x) * q, a.y + (b.y - a.y) * q];
+    };
+    const packets = []; let nextSpawn = 600;
+    return (ctx, t, dt) => {
+      ctx.fillStyle = col(0.05);
+      for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) { const p = P(c, r); ctx.fillRect(p.x - 0.6 * S.u, p.y - 0.6 * S.u, 1.2 * S.u, 1.2 * S.u); }
+      ctx.strokeStyle = col(0.15); ctx.lineWidth = S.u; ctx.lineJoin = "round";
+      ctx.beginPath(); for (const e of edges) { e.poly.forEach((p, k) => k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); } ctx.stroke();
+      if (t >= nextSpawn && packets.length < 4 && cells.length) {
+        const start = (rnd() * cells.length) | 0;
+        if (adj[start].length) packets.push({ node: start, hop: null, d: 0, hops: 3 + ((rnd() * 3) | 0), prev: -1 });
+        nextSpawn = t + 1800 + rnd() * 1600;
+      }
+      for (let i = packets.length - 1; i >= 0; i--) {
+        const pk = packets[i];
+        if (!pk.hop) {
+          const opts = adj[pk.node].filter(o => o.to !== pk.prev);
+          if (!opts.length || pk.hops <= 0) { packets.splice(i, 1); continue; }
+          pk.hop = opts[(rnd() * opts.length) | 0]; pk.d = 0;
+        }
+        pk.d += 95 * S.u * dt / 1000 * speedMul;
+        const { e, fwd } = pk.hop;
+        if (pk.d >= e.len) { pk.prev = pk.node; pk.node = pk.hop.to; cells[pk.node].flashT = t; pk.hop = null; pk.hops--; continue; }
+        ctx.strokeStyle = col(0.35); ctx.lineWidth = 1.3 * S.u; ctx.beginPath(); e.poly.forEach((p, k) => k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke();
+        let [px, py] = at(e, Math.max(0, pk.d - 50 * S.u), fwd);
+        for (let k = 1; k <= 8; k++) { const [x, y] = at(e, Math.max(0, pk.d - 50 * S.u * (1 - k / 8)), fwd); line(ctx, px, py, x, y, (k / 8) ** 2 * 0.85, 1.8 * S.u, "round"); px = x; py = y; }
+        glow(ctx, px, py, 14 * S.u, 0.75); dot(ctx, px, py, 1.8 * S.u, 1);
+      }
+      for (const n of cells) {
+        const f = Math.exp(-(t - n.flashT) / 800);
+        if (f > 0.02) { glow(ctx, n.x, n.y, 18 * S.u, 0.6 * f); brackets(ctx, n.x, n.y, 9 * S.u, 3 * S.u, 0.8 * f, S.u); }
+        const s = (n.core ? 3.4 : 2.4) * S.u;
+        ctx.fillStyle = col(n.core ? 0.85 : 0.5); ctx.fillRect(n.x - s, n.y - s, 2 * s, 2 * s);
+        if (n.core) {
+          ctx.save(); ctx.translate(n.x, n.y); ctx.rotate(Math.PI / 4 + t * 0.0003);
+          ctx.strokeStyle = col(0.45); ctx.lineWidth = S.u; ctx.strokeRect(-7 * S.u, -7 * S.u, 14 * S.u, 14 * S.u); ctx.restore();
+          text(ctx, n.label, n.x + 11 * S.u, n.y - 9 * S.u, 0.45 + 0.5 * f, 8 * S.u);
+        }
+      }
+    };
+  }
+});
+
+// ---------------------------------------------------------------- 04 DEPTH CORTEX
+VARIANTS.push({
+  name: "DEPTH CORTEX",
+  desc: "Ein Gehirn-Globus in echtem 3D: das Netz dreht sich langsam, Rückseite dunkel, Vorderseite hell, Impulse laufen durch den Raum. HUD-Ring außen.",
+  create(S) {
+    const R = Math.min(S.w, S.h) * 0.36, N = 110;
+    const pts = Array.from({ length: N }, () => {
+      let x, y, z; do { x = rnd() * 2 - 1; y = rnd() * 2 - 1; z = rnd() * 2 - 1; } while (x * x + y * y + z * z > 1);
+      const l = Math.hypot(x, y, z) || 1, r = R * (0.55 + 0.45 * Math.pow(rnd(), 0.4));
+      return { x: x / l * r, y: y / l * r * 1.15, z: z / l * r, sx: 0, sy: 0, sz: 0, s: 1, flashT: -1e9, flashE: 0 };
+    });
+    const pairs = [], adj = pts.map(() => []), D = R * 0.34;
+    for (let a = 0; a < N; a++) for (let b = a + 1; b < N; b++) {
+      const d = Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y, pts[a].z - pts[b].z);
+      if (d < D) { pairs.push([a, b, 1 - d / D]); adj[a].push([b, d]); adj[b].push([a, d]); }
+    }
+    adj.forEach(l => l.sort((p, q) => p[1] - q[1]));
+    const sigs = []; let nextFire = 1200;
+    const fire = (k, from, e, t) => {
+      const p = pts[k]; if (from >= 0 && t - p.flashT < 1500) return;
+      p.flashT = t; p.flashE = e;
+      const fan = e >= 0.9 ? 3 : e >= 0.5 ? 2 : 0;
+      adj[k].filter(([j]) => j !== from).slice(0, fan).forEach(([j, d]) => { if (sigs.length < 16) sigs.push({ a: k, b: j, start: t, dur: 300 + d / (80 * S.u) * 1000, e: e * 0.65 }); });
+    };
+    const cx = S.w / 2, cy = S.h * 0.48, f = R * 3.2;
+    const proj = (x, y, z, ry, rx) => {
+      const x1 = x * Math.cos(ry) + z * Math.sin(ry), z1 = -x * Math.sin(ry) + z * Math.cos(ry);
+      const y2 = y * Math.cos(rx) - z1 * Math.sin(rx), z2 = y * Math.sin(rx) + z1 * Math.cos(rx);
+      const s = f / (f + z2);
+      return [cx + x1 * s, cy + y2 * s, z2, s];
+    };
+    return (ctx, t, dt) => {
+      const ry = t * 0.00012, rx = 0.3 + 0.1 * Math.sin(t * 0.00007);
+      for (const p of pts) { const [a, b, c, s] = proj(p.x, p.y, p.z, ry, rx); p.sx = a; p.sy = b; p.sz = c; p.s = s; }
+      const front = z => clamp(0.5 - z / (2 * R), 0, 1);
+      // HUD ring
+      ctx.strokeStyle = col(0.12); ctx.lineWidth = S.u;
+      ctx.beginPath(); ctx.ellipse(cx, cy, R * 1.12, R * 1.12 * 0.3, 0, 0, TAU); ctx.stroke();
+      ctx.setLineDash([2 * S.u, 9 * S.u]); ctx.lineDashOffset = -t * 0.01;
+      ctx.strokeStyle = col(0.3); ctx.beginPath(); ctx.ellipse(cx, cy, R * 1.2, R * 1.2 * 0.3, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+      text(ctx, "CORTEX // " + (t / 1000).toFixed(1).padStart(6, "0"), Math.max(14 * S.u, cx - R * 1.1), cy + R * 0.42 + 18 * S.u, 0.35, 8 * S.u);
+      for (const [a, b, str] of pairs) {
+        const A = pts[a], B = pts[b], fr = front((A.sz + B.sz) / 2);
+        line(ctx, A.sx, A.sy, B.sx, B.sy, str * (0.04 + 0.32 * fr), (0.4 + 0.8 * fr) * S.u);
+      }
+      if (t >= nextFire) { fire((rnd() * N) | 0, -1, 1, t); nextFire = t + 2200 + rnd() * 2400; }
+      for (let i = sigs.length - 1; i >= 0; i--) {
+        const s = sigs[i], p = (t - s.start) / s.dur;
+        if (p >= 1) { sigs.splice(i, 1); fire(s.b, s.a, s.e, t); continue; }
+        const A = pts[s.a], B = pts[s.b];
+        const [x, y, z] = proj(A.x + (B.x - A.x) * p, A.y + (B.y - A.y) * p, A.z + (B.z - A.z) * p, ry, rx), fr = front(z);
+        line(ctx, A.sx, A.sy, B.sx, B.sy, 0.3 * s.e * (0.3 + 0.7 * fr), 1.1 * S.u);
+        glow(ctx, x, y, 13 * S.u, 0.8 * s.e * (0.3 + 0.7 * fr)); dot(ctx, x, y, 1.6 * S.u, 0.4 + 0.6 * fr);
+      }
+      for (const p of pts) {
+        const fr = front(p.sz), fl = p.flashE * Math.exp(-(t - p.flashT) / 900);
+        if (fr > 0.6 || fl > 0.03) glow(ctx, p.sx, p.sy, (6 * fr + 18 * fl) * S.u, 0.12 * fr + 0.7 * fl);
+        dot(ctx, p.sx, p.sy, (0.5 + 1.5 * fr) * S.u * p.s * (1 + fl), 0.12 + 0.7 * fr + fl);
+        const age = t - p.flashT;
+        if (age >= 0 && age < 900) ring(ctx, p.sx, p.sy, (3 + 14 * age / 900) * S.u, (1 - age / 900) * 0.5 * p.flashE, S.u);
+      }
+      glow(ctx, cx, cy, R * 0.9, 0.05);
+    };
+  }
+});
+
+// ---------------------------------------------------------------- 05 GLITCH NET
+VARIANTS.push({
+  name: "GLITCH NET",
+  desc: "Ruhiges Netz, das alle paar Sekunden kurz korrumpiert: Slice-Versatz, Geisterbild, Störblöcke, [SIGNAL LOST]. Dazwischen absolute Stille.",
+  create(S) {
+    const nodes = makeNodes(density(S, 7500, 28, 60), S);
+    const st = { nodes, signals: [], nextFire: 2000, seed: (rnd() * 1e6) | 0 };
+    const link = 140 * S.u, link2 = link * link;
+    const buf = document.createElement("canvas"), dpr = S.dpr;
+    buf.width = Math.round(S.w * dpr); buf.height = Math.round(S.h * dpr);
+    const b = buf.getContext("2d");
+    let nextGlitch = 2500, glitchUntil = -1, glitchStart = 0, after = false;
+    const msgs = ["[SIGNAL LOST]", "ERR 0x5F2C", "PARITY FAIL", "// RESYNC"];
+    let msg = msgs[0];
+    return (ctx, t, dt) => {
+      b.setTransform(dpr, 0, 0, dpr, 0, 0); b.fillStyle = "#000"; b.fillRect(0, 0, S.w, S.h);
+      drift(nodes, S, t, dt, 6, st.seed, link);
+      drawLinks(b, nodes, link, S, 0.26);
+      if (t >= st.nextFire) { fireNode(st, (rnd() * nodes.length) | 0, -1, 1, t, link2, S, 110, [3, 2]); st.nextFire = t + 3800 + rnd() * 2600; }
+      stepSignals(st, t, link2, s => fireNode(st, s.b, s.a, s.e, t, link2, S, 110, [3, 2]), (s, A, B, p) => drawPacket(b, S, A, B, p, s.e));
+      for (const n of nodes) {
+        const f = flashOf(n, t); flashRing(b, S, n, t);
+        const corrupt = hash((n.x | 0) >> 6, ((t / 120) | 0), 9) > 0.985;
+        if (n.z > 0.75 || f > 0.03) glow(b, n.x, n.y, (7 * n.z + 18 * f) * S.u, 0.08 * n.z + 0.7 * f);
+        dot(b, n.x, n.y, (0.8 + 1.4 * n.z) * S.u * (1 + 0.6 * f), corrupt ? 0.05 : 0.22 + 0.5 * n.z + f);
+        if (f > 0.05) brackets(b, n.x, n.y, 8 * S.u, 3 * S.u, f * 0.8, S.u);
+      }
+      if (t >= nextGlitch) {
+        glitchStart = t; glitchUntil = t + 120 + rnd() * 260; msg = msgs[(rnd() * msgs.length) | 0];
+        if (!after && rnd() < 0.5) { after = true; nextGlitch = glitchUntil + 260 + rnd() * 200; }
+        else { after = false; nextGlitch = t + 3500 + rnd() * 3500; }
+      }
+      if (t < glitchUntil) {
+        const slot = (t / 50) | 0;
+        let y = 0;
+        while (y < S.h) {
+          const hgt = (6 + hash(y | 0, slot, 1) * 60) * S.u, shift = (hash(y | 0, slot, 2) - 0.5) * 36 * S.u * (hash(y | 0, slot, 3) > 0.45 ? 1 : 0);
+          ctx.drawImage(buf, 0, y * dpr, buf.width, hgt * dpr, shift, y, S.w, hgt);
+          y += hgt;
+        }
+        ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.35;
+        ctx.drawImage(buf, 4 * S.u, 0, S.w, S.h); ctx.drawImage(buf, -3 * S.u, 1 * S.u, S.w, S.h);
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+        for (let k = 0; k < 7; k++) { ctx.fillStyle = col(0.06 + hash(k, slot, 5) * 0.22); ctx.fillRect(hash(k, slot, 6) * S.w, hash(k, slot, 7) * S.h, (10 + hash(k, slot, 8) * 90) * S.u, (2 + hash(k, slot, 9) * 8) * S.u); }
+        text(ctx, msg, S.w / 2, S.h * 0.5, 0.9, 11 * S.u, "center");
+      } else {
+        ctx.drawImage(buf, 0, 0, S.w, S.h);
+      }
+    };
+  }
+});
+
+// ---------------------------------------------------------------- 06 TRACE ROUTE
+VARIANTS.push({
+  name: "TRACE ROUTE",
+  desc: "Alle paar Sekunden wird ein Pfad von oben nach unten durchs Netz verfolgt: Hop für Hop, mit Klammern und Latenz-Labels. Dann verblasst er.",
+  create(S) {
+    const nodes = makeNodes(density(S, 8500, 26, 56), S);
+    const st = { seed: (rnd() * 1e6) | 0 };
+    const link = 150 * S.u, link2 = link * link;
+    let route = null, nextRoute = 900;
+    const plan = t => {
+      const tops = nodes.map((n, i) => i).filter(i => nodes[i].y > S.h * 0.08 && nodes[i].y < S.h * 0.3);
+      const bots = nodes.map((n, i) => i).filter(i => nodes[i].y > S.h * 0.7 && nodes[i].y < S.h * 0.92);
+      if (!tops.length || !bots.length) return null;
+      const s = tops[(rnd() * tops.length) | 0], g = bots[(rnd() * bots.length) | 0];
+      const dist = nodes.map(() => Infinity), prev = nodes.map(() => -1), done = nodes.map(() => false);
+      dist[s] = 0;
+      for (;;) {
+        let u = -1; for (let i = 0; i < nodes.length; i++) if (!done[i] && (u < 0 || dist[i] < dist[u])) u = i;
+        if (u < 0 || dist[u] === Infinity) break; if (u === g) break; done[u] = true;
+        for (let v = 0; v < nodes.length; v++) {
+          if (done[v]) continue; const d2 = (nodes[u].x - nodes[v].x) ** 2 + (nodes[u].y - nodes[v].y) ** 2;
+          if (d2 < link2) { const nd = dist[u] + Math.sqrt(d2); if (nd < dist[v]) { dist[v] = nd; prev[v] = u; } }
+        }
+      }
+      if (prev[g] < 0) return null;
+      const path = []; for (let v = g; v >= 0; v = prev[v]) path.unshift(v);
+      return { path, start: t, lat: path.map(() => 4 + ((rnd() * 40) | 0)), id: "0x" + hex4() + " → 0x" + hex4(), hopT: [t] };
+    };
+    return (ctx, t, dt) => {
+      drift(nodes, S, t, dt, 5, st.seed, link);
+      dotGrid(ctx, S, 26 * S.u, 0.05);
+      drawLinks(ctx, nodes, link, S, 0.2);
+      if (!route && t >= nextRoute) { route = plan(t); nextRoute = t + (route ? 0 : 400); }
+      if (route) {
+        const P = route.path, speed = 120 * S.u;
+        let hop = route.hopT.length - 1;
+        if (hop < P.length - 1) {
+          const A = nodes[P[hop]], B = nodes[P[hop + 1]], dur = Math.hypot(B.x - A.x, B.y - A.y) / speed * 1000 + 200;
+          const p = (t - route.hopT[hop]) / dur;
+          if (p >= 1) route.hopT.push(t); else {
+            line(ctx, A.x, A.y, A.x + (B.x - A.x) * p, A.y + (B.y - A.y) * p, 0.8, 1.6 * S.u, "round");
+            glow(ctx, A.x + (B.x - A.x) * p, A.y + (B.y - A.y) * p, 14 * S.u, 0.8);
+          }
+        }
+        const doneT = route.hopT.length === P.length ? route.hopT[P.length - 1] : null;
+        const fade = doneT === null ? 1 : 1 - clamp((t - doneT - 1800) / 1200, 0, 1);
+        if (doneT !== null && fade <= 0) { route = null; nextRoute = t + 2500 + rnd() * 2000; }
+        else {
+          for (let k = 0; k < route.hopT.length; k++) {
+            const n = nodes[P[k]], age = t - route.hopT[k];
+            if (k > 0) { const m = nodes[P[k - 1]]; line(ctx, m.x, m.y, n.x, n.y, 0.6 * fade, 1.4 * S.u); }
+            const pop = Math.exp(-age / 500);
+            glow(ctx, n.x, n.y, (10 + 14 * pop) * S.u, (0.3 + 0.5 * pop) * fade);
+            brackets(ctx, n.x, n.y, (8 + 4 * pop) * S.u, 3 * S.u, 0.85 * fade, S.u);
+            text(ctx, `HOP ${String(k).padStart(2, "0")}  ${route.lat[k]}ms`, n.x + 14 * S.u, n.y + 3 * S.u, 0.7 * fade * smooth01(age / 250), 8 * S.u);
+          }
+          text(ctx, "TRACE " + route.id, 16 * S.u, S.h - 22 * S.u, 0.55 * fade, 8.5 * S.u);
+        }
+      }
+      for (const n of nodes) {
+        if (n.z > 0.75) glow(ctx, n.x, n.y, 7 * n.z * S.u, 0.08 * n.z);
+        dot(ctx, n.x, n.y, (0.8 + 1.3 * n.z) * S.u, 0.2 + 0.5 * n.z);
+      }
+    };
+  }
+});
+
+// ---------------------------------------------------------------- 07 ICE BREAKER
+VARIANTS.push({
+  name: "ICE BREAKER",
+  desc: "Knoten in sechseckigen ICE-Schilden. Ein Eindringling zieht durchs Netz, koppelt sich an, lädt den Schild – BREACH, Splitter, Reboot.",
+  create(S) {
+    const nodes = makeNodes(density(S, 17000, 14, 28), S, 0.45);
+    nodes.forEach(n => { n.charge = 0; n.breachT = -1e9; n.rot = rnd() * TAU; });
+    const st = { seed: (rnd() * 1e6) | 0 }, link = 170 * S.u;
+    const trail = []; const shards = [];
+    let target = -1;
+    return (ctx, t, dt) => {
+      drift(nodes, S, t, dt, 4, st.seed, link);
+      dotGrid(ctx, S, 26 * S.u, 0.04);
+      drawLinks(ctx, nodes, link, S, 0.18);
+      const ts = t * speedMul;
+      const ix = S.w * (0.5 + 0.36 * Math.sin(ts * 0.00019) + 0.08 * Math.sin(ts * 0.00051));
+      const iy = S.h * (0.5 + 0.38 * Math.sin(ts * 0.00012 + 1) + 0.06 * Math.sin(ts * 0.00047));
+      trail.push([ix, iy]); if (trail.length > 40) trail.shift();
+      // nearest live node in range
+      let best = -1, bd = 175 * S.u;
+      nodes.forEach((n, i) => { const d = Math.hypot(n.x - ix, n.y - iy); if (d < bd && t - n.breachT > 9000) { bd = d; best = i; } });
+      if (best !== target) target = best;
+      nodes.forEach((n, i) => {
+        if (i === target) n.charge += dt / 2800 * speedMul; else n.charge = Math.max(0, n.charge - dt / 1500);
+        if (n.charge >= 1) {
+          n.charge = 0; n.breachT = t;
+          for (let k = 0; k < 6; k++) shards.push({ x: n.x, y: n.y, a: n.rot + k * Math.PI / 3, t0: t, r: (10 + 8 * n.z) * S.u });
+        }
+      });
+      if (target >= 0) {
+        const n = nodes[target];
+        ctx.setLineDash([3 * S.u, 4 * S.u]); ctx.lineDashOffset = -t * 0.03;
+        line(ctx, ix, iy, n.x, n.y, 0.55, S.u); ctx.setLineDash([]);
+      }
+      for (let i = shards.length - 1; i >= 0; i--) {
+        const s = shards[i], q = (t - s.t0) / 1000;
+        if (q >= 1) { shards.splice(i, 1); continue; }
+        const d = s.r + q * 40 * S.u, a1 = s.a - Math.PI / 2, a2 = a1 + Math.PI / 3;
+        const ox = Math.cos(s.a - Math.PI / 2 + Math.PI / 6) * q * 30 * S.u, oy = Math.sin(s.a - Math.PI / 2 + Math.PI / 6) * q * 30 * S.u;
+        line(ctx, s.x + Math.cos(a1) * s.r + ox, s.y + Math.sin(a1) * s.r + oy, s.x + Math.cos(a2) * s.r + ox, s.y + Math.sin(a2) * s.r + oy, (1 - q) * 0.9, 1.3 * S.u);
+      }
+      nodes.forEach((n, i) => {
+        n.rot += dt * 0.00012;
+        const sinceB = t - n.breachT, r = (10 + 8 * n.z) * S.u;
+        const dead = sinceB < 9000, reboot = dead ? smooth01((sinceB - 7500) / 1500) : 1;
+        if (!dead || reboot > 0) {
+          ctx.strokeStyle = col((0.22 + 0.35 * n.z) * reboot + 0.4 * n.charge); ctx.lineWidth = S.u;
+          hexPath(ctx, n.x, n.y, r * (dead ? reboot : 1), n.rot); ctx.stroke();
+          ctx.fillStyle = col(0.04 * n.z * reboot); ctx.fill();
+        }
+        if (n.charge > 0.01) {
+          ctx.strokeStyle = col(0.9); ctx.lineWidth = 1.6 * S.u; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.arc(n.x, n.y, r + 5 * S.u, -Math.PI / 2, -Math.PI / 2 + n.charge * TAU); ctx.stroke();
+          glow(ctx, n.x, n.y, r * 1.8, 0.25 * n.charge);
+          text(ctx, `ICE ${Math.round(n.charge * 100)}%`, n.x + r + 9 * S.u, n.y - r, 0.75, 8 * S.u);
+        }
+        if (dead && sinceB < 1600) text(ctx, "BREACH", n.x, n.y - r - 10 * S.u, 0.95 * (1 - sinceB / 1600), 9 * S.u, "center");
+        if (dead && sinceB > 7500) text(ctx, "REBOOT", n.x, n.y - r - 10 * S.u, 0.5 * Math.sin(Math.PI * (sinceB - 7500) / 1500), 8 * S.u, "center");
+        dot(ctx, n.x, n.y, (1.2 + 1.2 * n.z) * S.u, dead ? 0.12 : 0.4 + 0.5 * n.z);
+      });
+      for (let k = 1; k < trail.length; k++) line(ctx, trail[k - 1][0], trail[k - 1][1], trail[k][0], trail[k][1], (k / trail.length) ** 2 * 0.5, 1.2 * S.u, "round");
+      glow(ctx, ix, iy, 16 * S.u, 0.7);
+      ctx.save(); ctx.translate(ix, iy); ctx.rotate(Math.PI / 4 + t * 0.002);
+      ctx.strokeStyle = col(1); ctx.lineWidth = 1.2 * S.u; ctx.strokeRect(-4 * S.u, -4 * S.u, 8 * S.u, 8 * S.u); ctx.restore();
+    };
+  }
+});
+
+// ---------------------------------------------------------------- 08 PARALLAX DEPTH
+VARIANTS.push({
+  name: "PARALLAX DEPTH",
+  desc: "Drei Netz-Ebenen übereinander, die unterschiedlich schnell nach oben treiben. Vorne große Bokeh-Knoten, hinten feiner Staub. Träumerische Tiefe.",
+  create(S) {
+    const mk = (scale, per, lo, hi, alpha, rise, link) => ({ scale, alpha, rise, link: link * S.u, nodes: makeNodes(density(S, per, lo, hi), S, 0.5), signals: [], nextFire: 2000 + rnd() * 2000 });
+    const layers = [mk(0.6, 4200, 40, 90, 0.45, 5, 80), mk(1, 9000, 20, 45, 0.8, 10, 140), mk(1.8, 40000, 5, 11, 1, 20, 240)];
+    const seed = (rnd() * 1e6) | 0;
+    return (ctx, t, dt) => {
+      layers.forEach((L, li) => {
+        const u = S.u * L.scale, link2 = L.link * L.link, m = L.link;
+        drift(L.nodes, S, t, dt, 3, seed + li, m);
+        for (const n of L.nodes) { n.y -= L.rise * S.u * dt / 1000 * speedMul; if (n.y < -m) { n.y += S.h + 2 * m; n.x = rnd() * S.w; } }
+        drawLinks(ctx, L.nodes, L.link, { ...S, u }, 0.22 * L.alpha);
+        if (li === 1) {
+          if (t >= L.nextFire) { fireNode(L, (rnd() * L.nodes.length) | 0, -1, 1, t, link2, S, 110, [3, 2]); L.nextFire = t + 3200 + rnd() * 2600; }
+          stepSignals(L, t, link2, s => fireNode(L, s.b, s.a, s.e, t, link2, S, 110, [3, 2]), (s, A, B, p) => drawPacket(ctx, S, A, B, p, s.e));
+        }
+        for (const n of L.nodes) {
+          const f = flashOf(n, t);
+          if (li === 2) { glow(ctx, n.x, n.y, 34 * u * n.z, 0.16); ring(ctx, n.x, n.y, 5 * u, 0.25, 0.8 * S.u); dot(ctx, n.x, n.y, 1.6 * u, 0.55); }
+          else {
+            if (li === 1) { flashRing(ctx, S, n, t); if (n.z > 0.75 || f > 0.03) glow(ctx, n.x, n.y, (7 * n.z + 18 * f) * u, 0.08 * n.z + 0.7 * f); }
+            dot(ctx, n.x, n.y, (0.7 + 1.2 * n.z) * u * (1 + 0.6 * f), (0.2 + 0.5 * n.z) * L.alpha + f);
+          }
+        }
+      });
+    };
+  }
+});
+
+// ---------------------------------------------------------------- 09 PULSE SYNC
+VARIANTS.push({
+  name: "PULSE SYNC",
+  desc: "Unten läuft eine EKG-Linie. Bei jedem Herzschlag geht eine Welle durchs Netz und lässt Knoten und Links nacheinander aufleuchten. Ruhiger Puls.",
+  create(S) {
+    const area = { ...S, h: S.h * 0.8 };
+    const nodes = makeNodes(density(area, 7500, 24, 56), area);
+    const st = { seed: (rnd() * 1e6) | 0 }, link = 140 * S.u;
+    const BEAT = 1500, pxPerMs = 0.07 * S.u;
+    const waves = []; let lastBeat = -1;
+    const ecg = ph => {
+      const g = (c, w, a) => a * Math.exp(-(((ph - c) / w) ** 2));
+      return g(0.18, 0.035, 0.12) - g(0.29, 0.012, 0.12) + g(0.31, 0.012, 1) - g(0.335, 0.014, 0.28) + g(0.55, 0.06, 0.22);
+    };
+    return (ctx, t, dt) => {
+      const ts = t * speedMul;
+      drift(nodes, area, t, dt, 5, st.seed, link);
+      for (const n of nodes) if (n.y > S.h * 0.78) n.y -= S.h * 0.78;
+      const beat = Math.floor((ts + BEAT * 0.69) / BEAT);
+      if (beat !== lastBeat) { if (lastBeat >= 0) { const o = nodes[(rnd() * nodes.length) | 0]; waves.push({ x: o.x, y: o.y, t0: t }); } lastBeat = beat; }
+      const maxR = Math.hypot(S.w, S.h);
+      for (let i = waves.length - 1; i >= 0; i--) if ((t - waves[i].t0) * 0.26 * S.u > maxR) waves.splice(i, 1);
+      const waveAt = (x, y) => { let b = 0; for (const w of waves) { const r = (t - w.t0) * 0.26 * S.u, e = (Math.hypot(x - w.x, y - w.y) - r) / (34 * S.u); b += Math.exp(-e * e) * (1 - r / maxR); } return Math.min(1, b); };
+      drawLinks(ctx, nodes, link, S, 0.2, (A, B) => 0.45 * waveAt((A.x + B.x) / 2, (A.y + B.y) / 2));
+      for (const w of waves) { const r = (t - w.t0) * 0.26 * S.u; ring(ctx, w.x, w.y, r, 0.1 * (1 - r / maxR), S.u); }
+      for (const n of nodes) {
+        const b = waveAt(n.x, n.y);
+        if (n.z > 0.75 || b > 0.05) glow(ctx, n.x, n.y, (7 * n.z + 16 * b) * S.u, 0.08 * n.z + 0.6 * b);
+        dot(ctx, n.x, n.y, (0.8 + 1.3 * n.z) * S.u * (1 + 0.6 * b), 0.2 + 0.5 * n.z + b);
+      }
+      // ECG band
+      const y0 = S.h * 0.88, amp = S.h * 0.055;
+      line(ctx, 0, y0, S.w, y0, 0.06, 1);
+      ctx.beginPath();
+      for (let x = 0; x <= S.w; x += 1.5 * S.u) {
+        const tm = ts - (S.w - x) / pxPerMs, v = ecg(((tm / BEAT) % 1 + 1) % 1) + (vnoise(tm * 0.02, 0, 5) - 0.5) * 0.03;
+        const y = y0 - v * amp;
+        x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.strokeStyle = col(0.12); ctx.lineWidth = 5 * S.u; ctx.lineJoin = "round"; ctx.stroke();
+      ctx.strokeStyle = col(0.85); ctx.lineWidth = 1.2 * S.u; ctx.stroke();
+      const hv = y0 - ecg(((ts / BEAT) % 1 + 1) % 1) * amp;
+      glow(ctx, S.w - 2, hv, 14 * S.u, 0.8); dot(ctx, S.w - 2, hv, 2 * S.u, 1);
+      text(ctx, `SYNC // ${Math.round(60000 / BEAT * speedMul)} BPM`, 16 * S.u, y0 - amp - 14 * S.u, 0.5, 8.5 * S.u);
+    };
+  }
+});
+
+// ---------------------------------------------------------------- 10 MINIMAL WIRE
+VARIANTS.push({
+  name: "MINIMAL WIRE",
+  desc: "Corporate-minimal: nur ~11 Knoten, lange feine Linien, fast Stillstand. Eine aktive Leitung mit laufenden Strichen, Fadenkreuz und Koordinaten.",
+  create(S) {
+    const nodes = makeNodes(11, S, 0.6).map((n, i) => ({ ...n, id: "N" + String(i + 1).padStart(2, "0") }));
+    const st = { seed: (rnd() * 1e6) | 0 };
+    let active = null, nextSwitch = 0, sync = 99.8;
+    return (ctx, t, dt) => {
+      drift(nodes, S, t, dt, 2.5, st.seed, 60 * S.u);
+      const edges = [], seen = new Set();
+      nodes.forEach((A, i) => {
+        nodes.map((B, j) => [j, Math.hypot(A.x - B.x, A.y - B.y)]).filter(([j]) => j !== i).sort((a, b) => a[1] - b[1]).slice(0, 2).forEach(([j]) => {
+          const k = Math.min(i, j) + "-" + Math.max(i, j); if (!seen.has(k)) { seen.add(k); edges.push([Math.min(i, j), Math.max(i, j)]); }
+        });
+      });
+      for (const [a, b] of edges) line(ctx, nodes[a].x, nodes[a].y, nodes[b].x, nodes[b].y, 0.16, 0.8 * S.u);
+      if (t >= nextSwitch || !active || !seen.has(active[0] + "-" + active[1])) {
+        const e = edges[(rnd() * edges.length) | 0]; active = rnd() < 0.5 ? e : [e[1], e[0]];
+        nextSwitch = t + 5000 + rnd() * 2000; sync = 99.5 + rnd() * 0.49;
+      }
+      const A = nodes[active[0]], B = nodes[active[1]];
+      ctx.setLineDash([2 * S.u, 6 * S.u]); ctx.lineDashOffset = -t * 0.02 * speedMul;
+      line(ctx, A.x, A.y, B.x, B.y, 0.75, 1.1 * S.u); ctx.setLineDash([]);
+      const p = ((t * speedMul) % 2400) / 2400;
+      glow(ctx, A.x + (B.x - A.x) * p, A.y + (B.y - A.y) * p, 10 * S.u, 0.5);
+      line(ctx, 0, B.y, S.w, B.y, 0.07, 1); line(ctx, B.x, 0, B.x, S.h, 0.07, 1);
+      text(ctx, `${B.id} · X ${String(Math.round(B.x / S.u)).padStart(4, "0")} Y ${String(Math.round(B.y / S.u)).padStart(4, "0")}`, B.x + 10 * S.u, B.y - 8 * S.u, 0.6, 8 * S.u);
+      for (const n of nodes) {
+        const act = n === A || n === B;
+        ring(ctx, n.x, n.y, 3.2 * S.u, act ? 0.9 : 0.45, S.u);
+        if (act) { dot(ctx, n.x, n.y, 1.4 * S.u, 1); glow(ctx, n.x, n.y, 12 * S.u, 0.35); }
+      }
+      text(ctx, `LINK ${A.id} → ${B.id}`, 16 * S.u, S.h - 22 * S.u, 0.5, 8.5 * S.u);
+      text(ctx, `SYNC ${sync.toFixed(2)}%`, S.w - 16 * S.u, S.h - 22 * S.u, 0.5, 8.5 * S.u, "right");
+    };
+  }
+});
+
+// ============================================================ RUNTIME ============================================================
+class Runner {
+  constructor(host, variant) {
+    this.host = host; this.variant = variant;
+    this.canvas = document.createElement("canvas"); host.prepend(this.canvas);
+    this.ctx = this.canvas.getContext("2d");
+    this.visible = true; this.t = 0; this.draw = null; this.size = "";
+    new ResizeObserver(() => this.resize()).observe(host);
+    new IntersectionObserver(es => es.forEach(e => this.visible = e.isIntersecting)).observe(host);
+    this.resize();
+  }
+  resize() {
+    const r = this.host.getBoundingClientRect();
+    if (r.width < 10) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1), key = `${r.width}x${r.height}x${dpr}`;
+    if (key === this.size) return; this.size = key;
+    this.canvas.width = Math.round(r.width * dpr); this.canvas.height = Math.round(r.height * dpr);
+    // u = one Android dp, at a 412dp-wide phone scaled to this preview.
+    this.S = { w: r.width, h: r.height, u: r.width / 412, dpr };
+    this.draw = this.variant.create(this.S);
+  }
+  frame(dt) {
+    if (!this.visible || !this.draw) return;
+    this.t += dt * speedMul;
+    const ctx = this.ctx, S = this.S;
+    ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, S.w, S.h);
+    this.draw(ctx, this.t, dt * speedMul);
+    vignette(ctx, S);
+  }
+}
+
+const hudHTML = () => `<div class="hud"><span class="clk">00:00:00</span><span class="mid"><b>&gt;</b>STANDBY<span class="cur"></span></span><span>▮▮▮</span></div>`;
+const grid = document.getElementById("grid");
+const runners = [];
+const picked = new Set(JSON.parse(localStorage.getItem("laun-neuro-picks") || "[]"));
+
+VARIANTS.forEach((v, i) => {
+  const num = String(i + 1).padStart(2, "0");
+  const card = document.createElement("div");
+  card.className = "card" + (picked.has(num) ? " picked" : "");
+  card.innerHTML = `<div class="phone">${hudHTML()}</div>
+    <div class="meta"><div class="row"><span class="num">${num}</span><h3>${v.name}</h3></div><p>${v.desc}</p>
+    <label class="pick"><input type="checkbox" ${picked.has(num) ? "checked" : ""}> ${picked.has(num) ? "✓ IN DIE APP" : "IN DIE APP"}</label></div>`;
+  grid.appendChild(card);
+  const phone = card.querySelector(".phone");
+  runners.push(new Runner(phone, v));
+  phone.addEventListener("click", () => openBig(i));
+  const cb = card.querySelector("input");
+  cb.addEventListener("change", () => {
+    cb.checked ? picked.add(num) : picked.delete(num);
+    card.classList.toggle("picked", cb.checked);
+    cb.parentElement.lastChild.textContent = cb.checked ? " ✓ IN DIE APP" : " IN DIE APP";
+    updateSel();
+  });
+});
+
+function updateSel() {
+  localStorage.setItem("laun-neuro-picks", JSON.stringify([...picked]));
+  const list = [...picked].sort().map(n => `${n} ${VARIANTS[+n - 1].name}`);
+  document.getElementById("sel").innerHTML = list.length ? `AUSWAHL (${list.length}): <b>${list.join(" · ")}</b>` : "Noch nichts ausgewählt.";
+  document.getElementById("copy").disabled = !list.length;
+}
+updateSel();
+document.getElementById("copy").addEventListener("click", async () => {
+  const txt = "Neuro Links Auswahl: " + [...picked].sort().map(n => `${n} ${VARIANTS[+n - 1].name}`).join(", ");
+  try { await navigator.clipboard.writeText(txt); document.getElementById("copy").textContent = "KOPIERT ✓"; setTimeout(() => document.getElementById("copy").textContent = "AUSWAHL KOPIEREN", 1500); } catch (e) { prompt("Kopieren:", txt); }
+});
+
+// Fullscreen preview
+const overlay = document.getElementById("overlay"), bigPhone = document.getElementById("bigPhone");
+let bigRunner = null;
+function openBig(i) {
+  bigPhone.innerHTML = hudHTML();
+  overlay.classList.add("show");
+  bigRunner = new Runner(bigPhone, VARIANTS[i]);
+  document.getElementById("bigLabel").innerHTML = `<b>${String(i + 1).padStart(2, "0")} ${VARIANTS[i].name}</b> · Klick oder ESC schließt`;
+}
+function closeBig() { overlay.classList.remove("show"); bigRunner = null; bigPhone.innerHTML = ""; }
+overlay.addEventListener("click", closeBig);
+addEventListener("keydown", e => { if (e.key === "Escape") closeBig(); });
+
+// Controls
+const tintBox = document.getElementById("tints");
+Object.entries(TINTS).forEach(([name, rgb], i) => {
+  const b = document.createElement("button");
+  b.innerHTML = `<span class="swatch" style="background:rgb(${rgb})"></span>${name}`;
+  if (!i) b.classList.add("on");
+  b.onclick = () => { tint = rgb; tintBox.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
+  tintBox.appendChild(b);
+});
+const speedBox = document.getElementById("speeds");
+[["0.5×", 0.5], ["1×", 1], ["2×", 2]].forEach(([label, v]) => {
+  const b = document.createElement("button"); b.textContent = label;
+  if (v === 1) b.classList.add("on");
+  b.onclick = () => { speedMul = v; speedBox.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
+  speedBox.appendChild(b);
+});
+
+// Main loop
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(50, now - last); last = now;
+  if (bigRunner) bigRunner.frame(dt); else runners.forEach(r => r.frame(dt));
+  const clk = new Date().toTimeString().slice(0, 8);
+  document.querySelectorAll(".clk").forEach(e => e.textContent = clk);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

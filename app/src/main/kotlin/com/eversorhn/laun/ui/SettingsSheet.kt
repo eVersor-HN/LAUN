@@ -52,6 +52,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.eversorhn.laun.data.AppInfo
 import com.eversorhn.laun.data.BACKGROUND_ANIMATIONS
 import com.eversorhn.laun.data.MAX_HEX_COUNT
+import com.eversorhn.laun.data.LookPreset
+import com.eversorhn.laun.data.MIN_MENU_DELAY_MS
+import com.eversorhn.laun.data.MAX_MENU_DELAY_MS
 import com.eversorhn.laun.data.OLED_BLACK_INDEX
 import com.eversorhn.laun.data.REVEAL_ANIMATIONS
 import com.eversorhn.laun.ui.theme.LaunColors
@@ -64,11 +67,14 @@ import kotlin.math.roundToInt
  *  setting — otherwise a fast/instant configured speed would make the preview impossible to see. */
 private const val PREVIEW_ANIMATION_SPEED = 40
 
+/** TILE PLACEMENT choices, index = what [SettingsSheet]'s onPlacementChange receives. */
+internal val PLACEMENT_OPTIONS = listOf("GRID", "GRID · SNAP", "GRID · FREE CELLS", "FREEFORM")
+
 /**
- * Settings panel — direct port of demo.html's bottom-left panel: tile size/count, HUD and
- * immersive-mode toggles. Sections read top-to-bottom in roughly the order things are drawn:
- * the grid's own look (GRID), how tiles reveal (ANIMATION), what's behind them (BACKGROUND),
- * the overlay on top of everything (STATUS BAR), then app-level meta (SYSTEM).
+ * Settings panel. Built to not overwhelm: a row of one-tap LOOKS on top, then short accordion
+ * sections; fine-grained controls (per-edge margins, delays, milliseconds, …) only appear once
+ * ADVANCED is switched on at the bottom. Every slider label carries a ⤢ — tapping it shows just
+ * that slider over the live grid (the grid opens behind Settings automatically).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,12 +84,8 @@ fun SettingsSheet(
     hexCount: Int,
     onHexCountChange: (Int) -> Unit,
     didShrinkToFit: Boolean,
-    freePositionMode: Boolean,
-    onFreePositionModeChange: (Boolean) -> Unit,
-    snapMode: Boolean,
-    onSnapModeChange: (Boolean) -> Unit,
-    freeTilePlacement: Boolean,
-    onFreeTilePlacementChange: (Boolean) -> Unit,
+    placement: Int,
+    onPlacementChange: (Int) -> Unit,
     tileSpacingDp: Int,
     onTileSpacingChange: (Int) -> Unit,
     marginTopDp: Int,
@@ -96,10 +98,14 @@ fun SettingsSheet(
     onMarginEndChange: (Int) -> Unit,
     hideEmptyTiles: Boolean,
     onHideEmptyTilesChange: (Boolean) -> Unit,
-    colorMenuAutoOpenSeconds: Int,
-    onColorMenuAutoOpenSecondsChange: (Int) -> Unit,
-    mainMenuAutoOpenSeconds: Int,
-    onMainMenuAutoOpenSecondsChange: (Int) -> Unit,
+    emptyTileCount: Int,
+    onFillEmptyTiles: () -> Unit,
+    layoutLocked: Boolean,
+    onLayoutLockedChange: (Boolean) -> Unit,
+    colorMenuDelayMs: Int,
+    onColorMenuDelayMsChange: (Int) -> Unit,
+    mainMenuDelayMs: Int,
+    onMainMenuDelayMsChange: (Int) -> Unit,
     hudVisible: Boolean,
     onHudVisibleChange: (Boolean) -> Unit,
     hudShowStatus: Boolean,
@@ -108,6 +114,8 @@ fun SettingsSheet(
     onHudShowClockChange: (Boolean) -> Unit,
     hudShowClockMillis: Boolean,
     onHudShowClockMillisChange: (Boolean) -> Unit,
+    hudShowDate: Boolean,
+    onHudShowDateChange: (Boolean) -> Unit,
     hudShowBattery: Boolean,
     onHudShowBatteryChange: (Boolean) -> Unit,
     hudShowBatteryPercent: Boolean,
@@ -128,6 +136,7 @@ fun SettingsSheet(
     onShowAppIconsChange: (Boolean) -> Unit,
     iconSizePercent: Int,
     onIconSizePercentChange: (Int) -> Unit,
+    onIconPackClick: () -> Unit,
     revealAnimation: Int,
     onRevealAnimationChange: (Int) -> Unit,
     animationSpeed: Int,
@@ -144,32 +153,36 @@ fun SettingsSheet(
     onBackgroundEffectSizeChange: (Int) -> Unit,
     backgroundColor: String?,
     onBackgroundColorChange: (String?) -> Unit,
+    onPreset: (LookPreset) -> Unit,
+    advanced: Boolean,
+    onAdvancedChange: (Boolean) -> Unit,
     slots: List<List<AppInfo>>,
     tileColors: Map<String, String>,
     wallpaperBitmap: ImageBitmap?,
     onSetSystemWallpaperBlack: () -> Unit,
     hiddenAppCount: Int,
     onHiddenAppsClick: () -> Unit,
+    isDefaultLauncher: Boolean,
+    onSetDefaultLauncher: () -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
     onFaqClick: () -> Unit,
     onAboutClick: () -> Unit,
     onResetClick: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    // Tapping a slider's own label switches to a solo view showing just that one control — the
-    // sheet then has almost no content, so it renders as a small bar instead of covering most of
-    // the screen, and the grid stays visible above while dragging. Toggles don't need this: they
-    // resolve in one tap, not a drag you want to watch land.
+    // Tapping a slider's label (marked ⤢) switches to a solo view showing just that one control —
+    // the sheet then shrinks to a small bar and the live grid stays visible above while dragging.
     var soloControl by remember { mutableStateOf<String?>(null) }
-    // Accordion, not independent per-section flags — one section open at a time keeps the sheet
-    // short regardless of how many sections exist. Collapsed by default: opening Settings should
-    // show the 7 section titles, not the full list of every control underneath all of them.
+    // Accordion: one section open at a time keeps the sheet short.
     var expandedSection by remember { mutableStateOf<String?>(null) }
+    var confirmReset by remember { mutableStateOf(false) }
 
     var showAnimationPicker by remember { mutableStateOf(false) }
     var showBackgroundPicker by remember { mutableStateOf(false) }
     var showColorPicker by remember { mutableStateOf(false) }
-    // Toggling this replays the picker preview's reveal animation on demand (tapping an option,
-    // or tapping the preview itself) instead of it only ever playing once on open.
+    var showPlacementPicker by remember { mutableStateOf(false) }
+    // Toggling this replays the picker preview's reveal animation on demand.
     var previewOpen by remember { mutableStateOf(true) }
     var previewNonce by remember { mutableStateOf(0) }
     fun replayPreview() { previewOpen = false; previewNonce++ }
@@ -179,6 +192,43 @@ fun SettingsSheet(
             previewOpen = true
         }
     }
+    fun section(name: String) { expandedSection = if (expandedSection == name) null else name }
+    fun onAllMargins(v: Int) { onMarginTopChange(v); onMarginBottomChange(v); onMarginStartChange(v); onMarginEndChange(v) }
+    // SPEED reads left = slow, right = fast; storage keeps 0 = instant, 100 = slowest.
+    val speedLabel = if (animationSpeed == 0) "INSTANT" else "${100 - animationSpeed}"
+
+    @Composable
+    fun SizeSlider() = SettingRow(label = "SIZE", value = "${hexSizeDp}dp", onLabelClick = { soloControl = "size" }) {
+        CorpoSlider(value = hexSizeDp.toFloat(), onValueChange = { onHexSizeChange(it.roundToInt()) }, valueRange = 60f..170f)
+    }
+    @Composable
+    fun CountSlider() = SettingRow(label = "COUNT", value = "$hexCount", onLabelClick = { soloControl = "count" }) {
+        CorpoSlider(value = hexCount.toFloat(), onValueChange = { onHexCountChange(it.roundToInt()) }, valueRange = 1f..MAX_HEX_COUNT.toFloat())
+    }
+    @Composable
+    fun SpacingSlider() = SettingRow(label = "SPACING", value = "${tileSpacingDp}dp", onLabelClick = { soloControl = "spacing" }) {
+        CorpoSlider(value = tileSpacingDp.toFloat(), onValueChange = { onTileSpacingChange(it.roundToInt()) }, valueRange = 0f..60f)
+    }
+    @Composable
+    fun AllMarginsSlider() = MarginRow(label = "MARGINS", valueDp = marginTopDp, onValueChange = ::onAllMargins, onLabelClick = { soloControl = "margins" })
+    @Composable
+    fun DelaySlider(label: String, ms: Int, onChange: (Int) -> Unit, key: String) =
+        SettingRow(label = label, value = "%.1f SEC".format(ms / 1000f), onLabelClick = { soloControl = key }) {
+            CorpoSlider(value = ms.toFloat(), onValueChange = { onChange((it / 100f).roundToInt() * 100) }, valueRange = MIN_MENU_DELAY_MS.toFloat()..MAX_MENU_DELAY_MS.toFloat())
+        }
+    @Composable
+    fun ShrinkNote() {
+        if (didShrinkToFit) {
+            Text(
+                text = "TILES SHRUNK TO FIT — LOWER COUNT FOR THE FULL SIZE",
+                color = LaunColors.dim,
+                fontFamily = MonoFontFamily,
+                fontSize = 9.sp,
+                letterSpacing = 0.6.sp,
+                modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
+            )
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -186,6 +236,8 @@ fun SettingsSheet(
         shape = androidx.compose.ui.graphics.RectangleShape,
         containerColor = LaunColors.bg2,
         contentColor = LaunColors.fg,
+        // The grid behind is the live preview — keep it visible instead of dimming it away.
+        scrimColor = Color.Black.copy(alpha = 0.15f),
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -209,67 +261,21 @@ fun SettingsSheet(
                     modifier = Modifier
                         .padding(bottom = 14.dp)
                         .clickable { soloControl = null }
+                        .padding(vertical = 4.dp)
                 )
                 when (soloControl) {
-                    "size" -> SettingRow(label = "SIZE", value = "${hexSizeDp}dp") {
-                        CorpoSlider(
-                            value = hexSizeDp.toFloat(),
-                            onValueChange = { onHexSizeChange(it.toInt()) },
-                            valueRange = 60f..170f,
-                        )
-                    }
-                    "count" -> SettingRow(label = "COUNT", value = "$hexCount") {
-                        CorpoSlider(
-                            value = hexCount.toFloat(),
-                            onValueChange = { onHexCountChange(it.toInt()) },
-                            valueRange = 1f..MAX_HEX_COUNT.toFloat(),
-                        )
-                    }
-                    "spacing" -> SettingRow(label = "SPACING", value = "${tileSpacingDp}dp") {
-                        CorpoSlider(
-                            value = tileSpacingDp.toFloat(),
-                            onValueChange = { onTileSpacingChange(it.toInt()) },
-                            valueRange = 0f..60f,
-                        )
-                    }
+                    "size" -> SizeSlider()
+                    "count" -> CountSlider()
+                    "spacing" -> SpacingSlider()
+                    "margins" -> AllMarginsSlider()
                     "marginTop" -> MarginRow(label = "MARGIN TOP", valueDp = marginTopDp, onValueChange = onMarginTopChange)
                     "marginBottom" -> MarginRow(label = "MARGIN BOTTOM", valueDp = marginBottomDp, onValueChange = onMarginBottomChange)
                     "marginStart" -> MarginRow(label = "MARGIN LEFT", valueDp = marginStartDp, onValueChange = onMarginStartChange)
                     "marginEnd" -> MarginRow(label = "MARGIN RIGHT", valueDp = marginEndDp, onValueChange = onMarginEndChange)
-                    "colorMenuDelay" -> SettingRow(
-                        label = "COLOR MENU DELAY",
-                        value = if (colorMenuAutoOpenSeconds == 1) "1 SEC" else "$colorMenuAutoOpenSeconds SEC"
-                    ) {
-                        CorpoSlider(
-                            value = colorMenuAutoOpenSeconds.toFloat(),
-                            onValueChange = { onColorMenuAutoOpenSecondsChange(it.toInt()) },
-                            valueRange = 1f..60f,
-                        )
-                    }
-                    "mainMenuDelay" -> SettingRow(
-                        label = "SETTINGS MENU DELAY",
-                        value = if (mainMenuAutoOpenSeconds == 1) "1 SEC" else "$mainMenuAutoOpenSeconds SEC"
-                    ) {
-                        CorpoSlider(
-                            value = mainMenuAutoOpenSeconds.toFloat(),
-                            onValueChange = { onMainMenuAutoOpenSecondsChange(it.toInt()) },
-                            valueRange = 1f..60f,
-                        )
-                    }
+                    "colorMenuDelay" -> DelaySlider("TILE MENU DELAY", colorMenuDelayMs, onColorMenuDelayMsChange, "colorMenuDelay")
+                    "mainMenuDelay" -> DelaySlider("SETTINGS DELAY", mainMenuDelayMs, onMainMenuDelayMsChange, "mainMenuDelay")
                 }
-                if (didShrinkToFit && (soloControl == "size" || soloControl == "count" || soloControl == "spacing" ||
-                        soloControl == "marginTop" || soloControl == "marginBottom" ||
-                        soloControl == "marginStart" || soloControl == "marginEnd")
-                ) {
-                    Text(
-                        text = "DOESN'T FIT THE SCREEN — SIZE AUTO-SHRUNK",
-                        color = LaunColors.dim,
-                        fontFamily = MonoFontFamily,
-                        fontSize = 9.sp,
-                        letterSpacing = 0.6.sp,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
+                ShrinkNote()
             }
             return@ModalBottomSheet
         }
@@ -280,331 +286,191 @@ fun SettingsSheet(
                 .padding(bottom = 24.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            SectionHeader(
-                title = "GRID",
-                expanded = expandedSection == "GRID",
-                onClick = { expandedSection = if (expandedSection == "GRID") null else "GRID" },
-                topPadding = 0.dp
-            )
+            // One-tap looks — background, reveal and HUD style together.
+            Text("LOOKS", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 9.sp, letterSpacing = 2.sp, modifier = Modifier.padding(bottom = 8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                LookPreset.entries.forEach { preset ->
+                    Text(
+                        text = preset.label,
+                        color = LaunColors.fg,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 9.5.sp,
+                        letterSpacing = 1.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .border(1.dp, LaunColors.border)
+                            .clickable { onPreset(preset) }
+                            .padding(vertical = 10.dp)
+                    )
+                }
+            }
+
+            SectionHeader(title = "GRID", expanded = expandedSection == "GRID", onClick = { section("GRID") })
             if (expandedSection == "GRID") {
-            SettingRow(
-                label = "SIZE",
-                value = "${hexSizeDp}dp",
-                onLabelClick = { soloControl = "size" }
-            ) {
-                CorpoSlider(
-                    value = hexSizeDp.toFloat(),
-                    onValueChange = { onHexSizeChange(it.toInt()) },
-                    valueRange = 60f..170f,
-                )
-            }
-
-            SettingRow(
-                label = "COUNT",
-                value = "$hexCount",
-                onLabelClick = { soloControl = "count" }
-            ) {
-                // Exact, one-tile-at-a-time — not snapped to symmetric ring totals. How many
-                // actually fit at the current size is the user's call; if a combination doesn't
-                // fit, the grid auto-shrinks tile size and the hint below explains why.
-                CorpoSlider(
-                    value = hexCount.toFloat(),
-                    onValueChange = { onHexCountChange(it.toInt()) },
-                    valueRange = 1f..MAX_HEX_COUNT.toFloat(),
-                )
-            }
-
-            if (didShrinkToFit) {
+                SizeSlider()
+                CountSlider()
                 Text(
-                    text = "DOESN'T FIT THE SCREEN — SIZE AUTO-SHRUNK",
+                    text = "COUNT = GRID CELLS. TILES THAT HAVE APPS ALWAYS STAY VISIBLE",
                     color = LaunColors.dim,
                     fontFamily = MonoFontFamily,
                     fontSize = 9.sp,
                     letterSpacing = 0.6.sp,
-                    modifier = Modifier.padding(bottom = 10.dp)
+                    modifier = Modifier.padding(bottom = 6.dp)
                 )
-            }
-
-            SettingRow(
-                label = "SPACING",
-                value = "${tileSpacingDp}dp",
-                onLabelClick = { soloControl = "spacing" }
-            ) {
-                CorpoSlider(
-                    value = tileSpacingDp.toFloat(),
-                    onValueChange = { onTileSpacingChange(it.toInt()) },
-                    valueRange = 0f..60f,
-                )
-            }
-
-            MarginRow(label = "MARGIN TOP", valueDp = marginTopDp, onValueChange = onMarginTopChange, onLabelClick = { soloControl = "marginTop" })
-            MarginRow(label = "MARGIN BOTTOM", valueDp = marginBottomDp, onValueChange = onMarginBottomChange, onLabelClick = { soloControl = "marginBottom" })
-            MarginRow(label = "MARGIN LEFT", valueDp = marginStartDp, onValueChange = onMarginStartChange, onLabelClick = { soloControl = "marginStart" })
-            MarginRow(label = "MARGIN RIGHT", valueDp = marginEndDp, onValueChange = onMarginEndChange, onLabelClick = { soloControl = "marginEnd" })
-
-            ToggleRow(
-                label = "HIDE EMPTY TILES",
-                checked = hideEmptyTiles,
-                onCheckedChange = onHideEmptyTilesChange,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-            Text(
-                text = "UNASSIGNED SLOTS STAY INVISIBLE UNTIL PRESSED — STILL TAP THERE TO ADD AN APP",
-                color = LaunColors.dim,
-                fontFamily = MonoFontFamily,
-                fontSize = 9.sp,
-                letterSpacing = 0.6.sp,
-                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
-            )
-            }
-
-            // Interaction, not geometry — how touch on a tile resolves (drag freedom, how long a
-            // hold takes to open the color menu), as opposed to GRID above (what the layout itself
-            // looks like: tile size/count). Kept as its own section rather than folded into GRID —
-            // that reads as "the grid's own look," and gesture timing/reach isn't that.
-            SectionHeader(
-                title = "TILE INTERACTION",
-                expanded = expandedSection == "TILE INTERACTION",
-                onClick = { expandedSection = if (expandedSection == "TILE INTERACTION") null else "TILE INTERACTION" }
-            )
-            if (expandedSection == "TILE INTERACTION") {
-            ToggleRow(
-                label = "FREE POSITION MODE",
-                checked = freePositionMode,
-                onCheckedChange = onFreePositionModeChange,
-            )
-            Text(
-                text = "DROP A TILE ANYWHERE — NO GRID, NO EDGE MARGIN. TILES STILL WON'T OVERLAP EACH OTHER OR EXCEED COUNT",
-                color = LaunColors.dim,
-                fontFamily = MonoFontFamily,
-                fontSize = 9.sp,
-                letterSpacing = 0.6.sp,
-                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
-            )
-
-            ToggleRow(
-                label = "SNAP MODE",
-                checked = snapMode,
-                onCheckedChange = onSnapModeChange,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-            Text(
-                text = if (freePositionMode) {
-                    "NO EFFECT WHILE FREE POSITION MODE IS ON"
+                ShrinkNote()
+                SpacingSlider()
+                if (advanced) {
+                    MarginRow(label = "MARGIN TOP", valueDp = marginTopDp, onValueChange = onMarginTopChange, onLabelClick = { soloControl = "marginTop" })
+                    MarginRow(label = "MARGIN BOTTOM", valueDp = marginBottomDp, onValueChange = onMarginBottomChange, onLabelClick = { soloControl = "marginBottom" })
+                    MarginRow(label = "MARGIN LEFT", valueDp = marginStartDp, onValueChange = onMarginStartChange, onLabelClick = { soloControl = "marginStart" })
+                    MarginRow(label = "MARGIN RIGHT", valueDp = marginEndDp, onValueChange = onMarginEndChange, onLabelClick = { soloControl = "marginEnd" })
                 } else {
-                    "DRAG DOESN'T NEED TO LAND EXACTLY ON A TILE — IT SNAPS TO WHICHEVER SLOT IS CLOSEST"
-                },
-                color = LaunColors.dim,
-                fontFamily = MonoFontFamily,
-                fontSize = 9.sp,
-                letterSpacing = 0.6.sp,
-                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
-            )
-
-            ToggleRow(
-                label = "FREE TILE PLACEMENT",
-                checked = freeTilePlacement,
-                onCheckedChange = onFreeTilePlacementChange,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-            Text(
-                text = if (freePositionMode) {
-                    "NO EFFECT WHILE FREE POSITION MODE IS ON"
-                } else {
-                    "DRAG A TILE ONTO ANY OPEN SPACE ON THE GRID, NOT JUST ANOTHER TILE — NOTHING ELSE MOVES. NEEDS ROOM ON SCREEN BEYOND YOUR CURRENT TILES"
-                },
-                color = LaunColors.dim,
-                fontFamily = MonoFontFamily,
-                fontSize = 9.sp,
-                letterSpacing = 0.6.sp,
-                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
-            )
-
-            SettingRow(
-                label = "COLOR MENU DELAY",
-                value = if (colorMenuAutoOpenSeconds == 1) "1 SEC" else "$colorMenuAutoOpenSeconds SEC",
-                onLabelClick = { soloControl = "colorMenuDelay" },
-                modifier = Modifier.padding(top = 10.dp)
-            ) {
-                CorpoSlider(
-                    value = colorMenuAutoOpenSeconds.toFloat(),
-                    onValueChange = { onColorMenuAutoOpenSecondsChange(it.toInt()) },
-                    valueRange = 1f..60f,
-                )
+                    AllMarginsSlider()
+                }
+                if (emptyTileCount > 0) {
+                    LinkRow(text = "FILL $emptyTileCount EMPTY TILES WITH APPS", onClick = onFillEmptyTiles, topPadding = 6.dp)
+                }
+                ToggleRow(label = "HIDE EMPTY TILES", checked = hideEmptyTiles, onCheckedChange = onHideEmptyTilesChange, modifier = Modifier.padding(top = 6.dp))
             }
 
-            SettingRow(
-                label = "SETTINGS MENU DELAY",
-                value = if (mainMenuAutoOpenSeconds == 1) "1 SEC" else "$mainMenuAutoOpenSeconds SEC",
-                onLabelClick = { soloControl = "mainMenuDelay" },
-            ) {
-                CorpoSlider(
-                    value = mainMenuAutoOpenSeconds.toFloat(),
-                    onValueChange = { onMainMenuAutoOpenSecondsChange(it.toInt()) },
-                    valueRange = 1f..60f,
-                )
-            }
-            }
-
-            SectionHeader(
-                title = "APPEARANCE",
-                expanded = expandedSection == "APPEARANCE",
-                onClick = { expandedSection = if (expandedSection == "APPEARANCE") null else "APPEARANCE" }
-            )
-            if (expandedSection == "APPEARANCE") {
-            ToggleRow(label = "APP ICONS INSTEAD OF NAME", checked = showAppIcons, onCheckedChange = onShowAppIconsChange)
-            if (showAppIcons) {
-                // Range is capped at the same 20..75% the icon is clamped to at draw time — the
-                // slider itself can't offer a value that would ever crowd or cross the tile edge.
-                SettingRow(
-                    label = "ICON SIZE",
-                    value = "$iconSizePercent%",
-                    modifier = Modifier.padding(top = 6.dp)
-                ) {
-                    CorpoSlider(
-                        value = iconSizePercent.toFloat(),
-                        onValueChange = { onIconSizePercentChange(it.toInt()) },
-                        valueRange = 20f..75f,
-                    )
+            SectionHeader(title = "TILES", expanded = expandedSection == "TILES", onClick = { section("TILES") })
+            if (expandedSection == "TILES") {
+                PickerRow(label = "PLACEMENT", value = PLACEMENT_OPTIONS[placement], onClick = { showPlacementPicker = true })
+                ToggleRow(label = "LOCK LAYOUT", checked = layoutLocked, onCheckedChange = onLayoutLockedChange)
+                ToggleRow(label = "APP ICONS INSTEAD OF NAME", checked = showAppIcons, onCheckedChange = onShowAppIconsChange)
+                if (showAppIcons) {
+                    SettingRow(label = "ICON SIZE", value = "$iconSizePercent%", modifier = Modifier.padding(top = 6.dp)) {
+                        CorpoSlider(value = iconSizePercent.toFloat(), onValueChange = { onIconSizePercentChange(it.roundToInt()) }, valueRange = 20f..75f)
+                    }
+                }
+                PickerRow(label = "ICON PACK", value = "ALL APPS", onClick = onIconPackClick)
+                if (advanced) {
+                    DelaySlider("TILE MENU DELAY", colorMenuDelayMs, onColorMenuDelayMsChange, "colorMenuDelay")
+                    DelaySlider("SETTINGS DELAY", mainMenuDelayMs, onMainMenuDelayMsChange, "mainMenuDelay")
                 }
             }
-            }
 
-            SectionHeader(
-                title = "ANIMATION",
-                expanded = expandedSection == "ANIMATION",
-                onClick = { expandedSection = if (expandedSection == "ANIMATION") null else "ANIMATION" }
-            )
+            SectionHeader(title = "ANIMATION", expanded = expandedSection == "ANIMATION", onClick = { section("ANIMATION") })
             if (expandedSection == "ANIMATION") {
-            PickerRow(
-                label = "TILE REVEAL",
-                value = if (revealAnimation < 0) "NONE" else REVEAL_ANIMATIONS[revealAnimation],
-                onClick = { showAnimationPicker = true }
-            )
-            SettingRow(
-                label = "ANIMATION SPEED",
-                value = if (animationSpeed == 0) "INSTANT" else "$animationSpeed",
-                modifier = Modifier.padding(top = 10.dp)
-            ) {
-                CorpoSlider(
-                    value = animationSpeed.toFloat(),
-                    onValueChange = { onAnimationSpeedChange(it.toInt()) },
-                    valueRange = 0f..100f,
-                )
-            }
-            }
-
-            SectionHeader(
-                title = "BACKGROUND",
-                expanded = expandedSection == "BACKGROUND",
-                onClick = { expandedSection = if (expandedSection == "BACKGROUND") null else "BACKGROUND" }
-            )
-            if (expandedSection == "BACKGROUND") {
-            PickerRow(
-                label = "SOURCE",
-                value = when {
-                    backgroundAnimation >= 0 -> BACKGROUND_ANIMATIONS[backgroundAnimation]
-                    showWallpaper -> "ANDROID WALLPAPER"
-                    else -> "NONE"
-                },
-                onClick = { showBackgroundPicker = true }
-            )
-            if (showWallpaper || backgroundAnimation >= 0) {
-                SettingRow(
-                    label = "OPACITY",
-                    value = "$backgroundOpacity%",
-                    modifier = Modifier.padding(top = 10.dp)
-                ) {
-                    CorpoSlider(
-                        value = backgroundOpacity.toFloat(),
-                        onValueChange = { onBackgroundOpacityChange(it.toInt()) },
-                        valueRange = 0f..100f,
-                    )
-                }
-            }
-            // OLED BLACK is flat solid color — brightness/size controls don't apply to it, only
-            // to the actual animated concepts.
-            if (backgroundAnimation >= 0 && backgroundAnimation != OLED_BLACK_INDEX) {
-                SettingRow(
-                    label = "INTENSITY",
-                    value = "$backgroundIntensity%",
-                    modifier = Modifier.padding(top = 10.dp)
-                ) {
-                    CorpoSlider(
-                        value = backgroundIntensity.toFloat(),
-                        onValueChange = { onBackgroundIntensityChange(it.toInt()) },
-                        valueRange = 50f..200f,
-                    )
-                }
-                SettingRow(
-                    label = "EFFECT SIZE",
-                    value = "$backgroundEffectSize%",
-                    modifier = Modifier.padding(top = 10.dp)
-                ) {
-                    CorpoSlider(
-                        value = backgroundEffectSize.toFloat(),
-                        onValueChange = { onBackgroundEffectSizeChange(it.toInt()) },
-                        valueRange = 50f..200f,
-                    )
-                }
                 PickerRow(
-                    label = "COLOR",
-                    value = backgroundColor ?: "DEFAULT",
-                    onClick = { showColorPicker = true }
+                    label = "TILE REVEAL",
+                    value = if (revealAnimation < 0) "NONE" else REVEAL_ANIMATIONS[revealAnimation],
+                    onClick = { showAnimationPicker = true }
+                )
+                SettingRow(label = "SPEED", value = speedLabel, modifier = Modifier.padding(top = 10.dp)) {
+                    CorpoSlider(value = (100 - animationSpeed).toFloat(), onValueChange = { onAnimationSpeedChange(100 - it.roundToInt()) }, valueRange = 0f..100f)
+                }
+            }
+
+            SectionHeader(title = "BACKGROUND", expanded = expandedSection == "BACKGROUND", onClick = { section("BACKGROUND") })
+            if (expandedSection == "BACKGROUND") {
+                PickerRow(
+                    label = "SOURCE",
+                    value = when {
+                        backgroundAnimation >= 0 -> BACKGROUND_ANIMATIONS[backgroundAnimation]
+                        showWallpaper -> "ANDROID WALLPAPER"
+                        else -> "NONE"
+                    },
+                    onClick = { showBackgroundPicker = true }
+                )
+                if (backgroundAnimation >= 0 && backgroundAnimation != OLED_BLACK_INDEX) {
+                    PickerRow(label = "COLOR", value = backgroundColor ?: "DEFAULT", onClick = { showColorPicker = true })
+                }
+                if (showWallpaper || backgroundAnimation >= 0) {
+                    SettingRow(label = "OPACITY", value = "$backgroundOpacity%", modifier = Modifier.padding(top = 10.dp)) {
+                        CorpoSlider(value = backgroundOpacity.toFloat(), onValueChange = { onBackgroundOpacityChange(it.roundToInt()) }, valueRange = 0f..100f)
+                    }
+                }
+                if (backgroundAnimation >= 0 && backgroundAnimation != OLED_BLACK_INDEX) {
+                    SettingRow(label = "INTENSITY", value = "$backgroundIntensity%", modifier = Modifier.padding(top = 10.dp)) {
+                        CorpoSlider(value = backgroundIntensity.toFloat(), onValueChange = { onBackgroundIntensityChange(it.roundToInt()) }, valueRange = 50f..200f)
+                    }
+                    if (advanced) {
+                        SettingRow(label = "EFFECT SIZE", value = "$backgroundEffectSize%", modifier = Modifier.padding(top = 10.dp)) {
+                            CorpoSlider(value = backgroundEffectSize.toFloat(), onValueChange = { onBackgroundEffectSizeChange(it.roundToInt()) }, valueRange = 50f..200f)
+                        }
+                    }
+                }
+            }
+
+            SectionHeader(title = "STATUS BAR", expanded = expandedSection == "STATUS BAR", onClick = { section("STATUS BAR") })
+            if (expandedSection == "STATUS BAR") {
+                ToggleRow(label = "SHOW", checked = hudVisible, onCheckedChange = onHudVisibleChange)
+                Column(modifier = Modifier.padding(start = 12.dp).alpha(if (hudVisible) 1f else 0.35f)) {
+                    ToggleRow(label = "CLOCK", checked = hudShowClock, onCheckedChange = onHudShowClockChange, enabled = hudVisible)
+                    ToggleRow(label = "DATE", checked = hudShowDate, onCheckedChange = onHudShowDateChange, enabled = hudVisible)
+                    ToggleRow(label = "BATTERY", checked = hudShowBattery, onCheckedChange = onHudShowBatteryChange, enabled = hudVisible)
+                    ToggleRow(label = "BATTERY PERCENT", checked = hudShowBatteryPercent, onCheckedChange = onHudShowBatteryPercentChange, enabled = hudVisible && hudShowBattery)
+                    ToggleRow(label = "SIGNAL", checked = hudShowSignal, onCheckedChange = onHudShowSignalChange, enabled = hudVisible)
+                    ToggleRow(label = "WIFI", checked = hudShowWifi, onCheckedChange = onHudShowWifiChange, enabled = hudVisible)
+                    if (advanced) {
+                        ToggleRow(label = "STANDBY / ACTIVE", checked = hudShowStatus, onCheckedChange = onHudShowStatusChange, enabled = hudVisible)
+                        ToggleRow(label = "CURSOR", checked = hudShowCursor, onCheckedChange = onHudShowCursorChange, enabled = hudVisible)
+                        ToggleRow(label = "MILLISECONDS", checked = hudShowClockMillis, onCheckedChange = onHudShowClockMillisChange, enabled = hudVisible && hudShowClock)
+                        ToggleRow(label = "BLUETOOTH", checked = hudShowBluetooth, onCheckedChange = onHudShowBluetoothChange, enabled = hudVisible)
+                    }
+                }
+                Text(
+                    text = "TAP THE CLOCK FOR ALARMS, THE BATTERY FOR BATTERY SETTINGS",
+                    color = LaunColors.dim,
+                    fontFamily = MonoFontFamily,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.6.sp,
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
-            }
 
-            SectionHeader(
-                title = "STATUS BAR",
-                expanded = expandedSection == "STATUS BAR",
-                onClick = { expandedSection = if (expandedSection == "STATUS BAR") null else "STATUS BAR" }
-            )
-            if (expandedSection == "STATUS BAR") {
-            ToggleRow(label = "SHOW", checked = hudVisible, onCheckedChange = onHudVisibleChange)
-            Column(modifier = Modifier.padding(start = 12.dp).alpha(if (hudVisible) 1f else 0.35f)) {
-                ToggleRow(label = "STATUS", checked = hudShowStatus, onCheckedChange = onHudShowStatusChange, enabled = hudVisible)
-                ToggleRow(label = "CLOCK", checked = hudShowClock, onCheckedChange = onHudShowClockChange, enabled = hudVisible)
-                ToggleRow(label = "MILLISECONDS", checked = hudShowClockMillis, onCheckedChange = onHudShowClockMillisChange, enabled = hudVisible && hudShowClock)
-                ToggleRow(label = "BATTERY", checked = hudShowBattery, onCheckedChange = onHudShowBatteryChange, enabled = hudVisible)
-                ToggleRow(label = "BATTERY PERCENT", checked = hudShowBatteryPercent, onCheckedChange = onHudShowBatteryPercentChange, enabled = hudVisible && hudShowBattery)
-                ToggleRow(label = "SIGNAL", checked = hudShowSignal, onCheckedChange = onHudShowSignalChange, enabled = hudVisible)
-                ToggleRow(label = "WIFI", checked = hudShowWifi, onCheckedChange = onHudShowWifiChange, enabled = hudVisible)
-                ToggleRow(label = "BLUETOOTH", checked = hudShowBluetooth, onCheckedChange = onHudShowBluetoothChange, enabled = hudVisible)
-                ToggleRow(label = "CURSOR", checked = hudShowCursor, onCheckedChange = onHudShowCursorChange, enabled = hudVisible)
-            }
-            }
-
-            SectionHeader(
-                title = "SYSTEM",
-                expanded = expandedSection == "SYSTEM",
-                onClick = { expandedSection = if (expandedSection == "SYSTEM") null else "SYSTEM" }
-            )
+            SectionHeader(title = "SYSTEM", expanded = expandedSection == "SYSTEM", onClick = { section("SYSTEM") })
             if (expandedSection == "SYSTEM") {
-            ToggleRow(label = "FULLSCREEN MODE", checked = immersiveEnabled, onCheckedChange = onImmersiveEnabledChange)
-            ToggleRow(
-                label = "ALWAYS SHOW GRID",
-                checked = alwaysShowGrid,
-                onCheckedChange = onAlwaysShowGridChange,
-                modifier = Modifier.padding(top = 4.dp)
-            )
+                if (!isDefaultLauncher) LinkRow(text = "SET AS DEFAULT LAUNCHER", onClick = onSetDefaultLauncher, topPadding = 0.dp)
+                ToggleRow(label = "FULLSCREEN MODE", checked = immersiveEnabled, onCheckedChange = onImmersiveEnabledChange)
+                ToggleRow(label = "ALWAYS SHOW GRID", checked = alwaysShowGrid, onCheckedChange = onAlwaysShowGridChange)
+                LinkRow(
+                    text = if (hiddenAppCount > 0) "HIDDEN APPS ($hiddenAppCount)" else "HIDDEN APPS",
+                    topPadding = 10.dp,
+                    onClick = onHiddenAppsClick
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    Box(Modifier.weight(1f)) { LinkRow(text = "EXPORT LAYOUT", onClick = onExport) }
+                    Box(Modifier.weight(1f)) { LinkRow(text = "IMPORT LAYOUT", onClick = onImport) }
+                }
+                LinkRow(text = "FAQ", onClick = onFaqClick)
+                LinkRow(text = "ABOUT LAUNCHER", onClick = onAboutClick)
+                LinkRow(
+                    text = if (confirmReset) "TAP AGAIN TO RESET SETTINGS" else "RESET TO DEFAULTS",
+                    onClick = {
+                        if (confirmReset) { onResetClick(); confirmReset = false } else confirmReset = true
+                    }
+                )
+            }
+
+            ToggleRow(label = "ADVANCED", checked = advanced, onCheckedChange = onAdvancedChange, modifier = Modifier.padding(top = 18.dp))
+        }
+    }
+
+    if (showPlacementPicker) {
+        OptionPickerSheet(
+            title = "TILE PLACEMENT",
+            options = PLACEMENT_OPTIONS,
+            selectedIndex = placement,
+            onSelect = { onPlacementChange(it) },
+            onDismiss = { showPlacementPicker = false },
+            immersiveEnabled = immersiveEnabled
+        ) {
             Text(
-                text = "TILES ARE SHOWN RIGHT AWAY, NO TAP TO OPEN. SET TILE REVEAL ABOVE TO NONE SO THEY APPEAR FIXED WITH NO ANIMATION EITHER",
+                text = when (placement) {
+                    1 -> "DROP A TILE ANYWHERE NEAR A CELL — IT SNAPS TO THE CLOSEST ONE"
+                    2 -> "DRAG A TILE ONTO ANY OPEN SPOT OF THE GRID, BEYOND YOUR CURRENT TILES"
+                    3 -> "DROP TILES ANYWHERE — NO GRID. TILES STILL WON'T OVERLAP"
+                    else -> "TILES SWAP PLACES ON THE HONEYCOMB"
+                },
                 color = LaunColors.dim,
                 fontFamily = MonoFontFamily,
                 fontSize = 9.sp,
                 letterSpacing = 0.6.sp,
-                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
+                modifier = Modifier.padding(top = 12.dp)
             )
-            LinkRow(
-                text = if (hiddenAppCount > 0) "HIDDEN APPS ($hiddenAppCount)" else "HIDDEN APPS",
-                topPadding = 14.dp,
-                onClick = onHiddenAppsClick
-            )
-            LinkRow(text = "FAQ", onClick = onFaqClick)
-            LinkRow(text = "ABOUT LAUNCHER", onClick = onAboutClick)
-            LinkRow(text = "RESET TO DEFAULTS", onClick = onResetClick)
-            }
         }
     }
 
@@ -646,7 +512,11 @@ fun SettingsSheet(
         // Picker rows: NONE, ANDROID WALLPAPER, then every animated concept with OLED BLACK moved
         // to the very end — its persisted index stays where it always was (see OLED_BLACK_INDEX),
         // only the display order differs, mapped through displayOrder both ways.
-        val displayOrder = remember { BACKGROUND_ANIMATIONS.indices.filter { it != OLED_BLACK_INDEX } + OLED_BLACK_INDEX }
+        val displayOrder = remember {
+            val neuro = (com.eversorhn.laun.data.NEURO_VARIANT_FIRST until BACKGROUND_ANIMATIONS.size).toList()
+            val rest = BACKGROUND_ANIMATIONS.indices.filter { it != 0 && it != OLED_BLACK_INDEX && it !in neuro }
+            listOf(0) + neuro + rest + OLED_BLACK_INDEX
+        }
         val options = listOf("NONE", "ANDROID WALLPAPER") + displayOrder.map { BACKGROUND_ANIMATIONS[it] }
         val selectedIndex = when {
             backgroundAnimation >= 0 -> displayOrder.indexOf(backgroundAnimation) + 2
@@ -672,28 +542,14 @@ fun SettingsSheet(
                 }
             },
             onDismiss = { showBackgroundPicker = false },
-            immersiveEnabled = immersiveEnabled
-        ) {
-            TilePreviewCluster(
-                slots = slots,
-                tileColors = tileColors,
-                showIcons = showAppIcons,
-                iconSizePercent = iconSizePercent,
-                revealAnimation = revealAnimation,
-                // Fixed, not the live setting — otherwise a fast/instant configured speed would
-                // make the preview flash by too quickly (or not animate at all) to see anything.
-                animationSpeed = PREVIEW_ANIMATION_SPEED,
-                isOpen = true,
-                tileCount = hexCount,
-                backgroundAnimationKind = backgroundAnimation,
-                showAndroidWallpaper = showWallpaper,
-                wallpaperBitmap = wallpaperBitmap,
-                backgroundOpacity = backgroundOpacity / 100f,
-                backgroundIntensity = backgroundIntensity / 100f,
-                backgroundEffectSize = backgroundEffectSize / 100f,
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
-            )
-        }
+            immersiveEnabled = immersiveEnabled,
+            sections = run {
+                val neuroEnd = 1 + 1 + (BACKGROUND_ANIMATIONS.size - com.eversorhn.laun.data.NEURO_VARIANT_FIRST)
+                listOf("BASICS" to 0..1, "NEURO" to 2..neuroEnd, "TECH & RETRO" to ((neuroEnd + 1) until options.size - 1), "POWER SAVING" to (options.size - 1)..(options.size - 1))
+            },
+            // The real background changes live behind the picker — that IS the preview.
+            seeThrough = true
+        ) {}
     }
 
     // A compact standalone dialog rather than another row buried in the scrolling list below —
@@ -899,16 +755,19 @@ private fun SettingRow(
 ) {
     Column(modifier = modifier.padding(bottom = 6.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (onLabelClick != null) Modifier.clickable(onClick = onLabelClick) else Modifier)
+                .padding(vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = label,
+                // ⤢ marks "tap for a solo slider over the live grid".
+                text = if (onLabelClick != null) "$label  ⤢" else label,
                 color = LaunColors.dim,
                 fontFamily = MonoFontFamily,
                 fontSize = 10.sp,
-                letterSpacing = 1.sp,
-                modifier = if (onLabelClick != null) Modifier.clickable(onClick = onLabelClick) else Modifier
+                letterSpacing = 1.sp
             )
             Text(value, color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 10.sp)
         }
@@ -930,7 +789,7 @@ private fun MarginRow(
     SettingRow(label = label, value = "${valueDp}dp", onLabelClick = onLabelClick, modifier = modifier) {
         CorpoSlider(
             value = valueDp.toFloat(),
-            onValueChange = { onValueChange(it.toInt()) },
+            onValueChange = { onValueChange(it.roundToInt()) },
             valueRange = 0f..200f,
         )
     }
@@ -990,9 +849,11 @@ private fun ToggleRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    // The whole row toggles — not just the small switch on the right.
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,21 +37,28 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-private data class RectCapacity(val cols: Int, val rows: Int, val hexH: Float)
-
-/** How many pointy-top hex columns/rows of width [hexW] fit an [availW]x[availH] rectangle. */
-private fun hexCapacity(hexW: Float, availW: Float, availH: Float): RectCapacity {
-    val s = hexW / sqrt(3f)
-    val hexH = s * 2f
-    val cols = max(1, (availW / hexW).toInt())
-    // Total vertical span of `rows` staggered rows is hexH (the first row's full height) plus
-    // 0.75*hexH per additional row — so the max rows that fit availH is (availH-hexH)/(0.75hexH)+1.
-    // This previously subtracted 0.25*hexH instead of hexH, overestimating rows by exactly one,
-    // which let the honeycomb's top/bottom edge rows spill past the margin (visible once a tile
-    // is a large enough fraction of the screen, e.g. a small/narrow display with big tiles).
-    val rows = max(1, ((availH - hexH) / (hexH * 0.75f)).toInt() + 1)
-    return RectCapacity(cols, rows, hexH)
+/**
+ * The global slot order: every cell of a pointy-top hex lattice around a fixed center cell,
+ * sorted by distance from the center (ties clockwise from 12 o'clock). A slot index is a position
+ * in this list, so slot i is ALWAYS the same cell relative to the grid's center — independent of
+ * screen size, insets, margins or tile size. Coordinates are in units of the horizontal pitch
+ * (multiply by pitch to get dp); radius 32 rings covers even a tall screen at the smallest size.
+ */
+private val LATTICE: List<FloatArray> by lazy {
+    val r = 32
+    val cells = ArrayList<FloatArray>()
+    for (q in -r..r) for (s in -r..r) {
+        if (abs(q + s) > r) continue
+        val x = q + s / 2f
+        val y = s * sqrt(3f) / 2f
+        var ang = kotlin.math.atan2(x, -y)
+        if (ang < 0f) ang += (2 * Math.PI).toFloat()
+        cells += floatArrayOf(x, y, ((x * x + y * y) * 1000f).roundToInt().toFloat(), ang)
+    }
+    cells.sortedWith(compareBy<FloatArray>({ it[2] }, { it[3] }))
 }
+private val LATTICE_X: FloatArray by lazy { FloatArray(LATTICE.size) { LATTICE[it][0] } }
+private val LATTICE_Y: FloatArray by lazy { FloatArray(LATTICE.size) { LATTICE[it][1] } }
 
 internal data class TileLayout(
     val apps: List<AppInfo>,
@@ -67,12 +75,19 @@ private data class LayoutResult(
     /** Cells that fit on screen beyond [tiles]' own COUNT, still empty — only computed (non-empty)
      *  while free tile placement is on; surfaced as drag targets, not rendered otherwise. */
     val extraCells: List<TileLayout>,
-    val shrunk: Boolean
+    val shrunk: Boolean,
+    /** Slot indices of the COUNT grid cells, in rank order. */
+    val main: List<Int>,
+    /** Every slot index rendered on screen (grid cells + pinned tiles). */
+    val rendered: Set<Int>,
+    val pitchWDp: Float
 )
 
 private const val TILE_RENDER_SCALE = 0.9f
 private const val TOP_DEAD_ZONE_DP = 24f
 private const val DRAG_SLOP_DP = 12f
+/** Hold this long before a press can become a drag (and before the long-press timers start). */
+private const val LONG_PRESS_ARM_MS = 400L
 /** How far a background press has to travel straight up before release counts as "swipe up to
  *  search" instead of a tap/long-press — deliberately more than a flick so it can't be triggered
  *  by accident while just opening the grid. */
@@ -156,7 +171,10 @@ private fun resolveFreePosition(
  */
 @Composable
 fun HexGrid(
-    slots: List<List<AppInfo>>,
+    /** Assigned apps by slot index — a slot index is a fixed cell of [LATTICE], see there. */
+    slotContents: Map<Int, List<AppInfo>>,
+    /** How many cells make up the grid (COUNT): the first [count] lattice cells that fit. */
+    count: Int,
     hexSizeDp: Int,
     tileColors: Map<String, String>,
     showIcons: Boolean,
@@ -186,20 +204,25 @@ fun HexGrid(
      *  silently becomes an ordinary swappable tile wherever that rank now falls — acceptable since
      *  it can only happen by deliberately raising COUNT, but worth knowing before relying on a pin
      *  staying put forever. */
-    extraOccupiedSlots: Map<Int, List<AppInfo>> = emptyMap(),
-    /** Fires whenever the set of [extraOccupiedSlots] keys actually rendered on screen right now
-     *  changes — see the visibleExtraIndices comment below for why the caller needs this. */
-    onVisibleExtraIndicesChange: (Set<Int>) -> Unit = {},
+    /** Reports the slot indices of the COUNT grid cells (in rank order) and every slot index
+     *  rendered on screen at all (grid cells plus pinned tiles beyond COUNT) — the caller needs
+     *  both: an app assigned to a slot that doesn't currently fit isn't reachable, so it mustn't
+     *  stay blocked in the app picker. */
+    onVisibleSlotsChange: (main: List<Int>, rendered: Set<Int>) -> Unit = { _, _ -> },
+    /** LOCK LAYOUT: tiles can't be dragged — protects an arranged home screen from accidental moves. */
+    layoutLocked: Boolean = false,
+    /** Folder tile names by slot index. */
+    folderNames: Map<Int, String> = emptyMap(),
     /** Explicit per-slot (x, y) in dp, top-left origin — only consulted while [freePositionMode]
      *  is on; a slot missing here still renders at its normal honeycomb position until dragged. */
     freeformPositions: Map<Int, Offset> = emptyMap(),
     /** Seconds of holding still on a tile before its color menu auto-opens — 1..60; the arm delay
      *  itself (drag-vs-tap distinction) always stays 500ms regardless, this only controls the
      *  further grace window after that before the menu fires on its own. */
-    colorMenuAutoOpenSeconds: Int = 1,
+    colorMenuDelayMs: Int = 700,
     /** Seconds of holding still on empty background before the main SETTINGS sheet auto-opens —
-     *  1..60, same shape as [colorMenuAutoOpenSeconds] but for [onLongPressBackground] instead. */
-    mainMenuAutoOpenSeconds: Int = 1,
+     *  1..60, same shape as [colorMenuDelayMs] but for [onLongPressBackground] instead. */
+    mainMenuDelayMs: Int = 700,
     /** Per-slot size as a percent of [hexSizeDp] — 50..200. A slot missing here renders at the
      *  shared size. Resizing a tile doesn't move it or its neighbors, so an enlarged tile can
      *  visually overlap adjacent ones in the normal honeycomb — expected, same tradeoff as
@@ -238,129 +261,95 @@ fun HexGrid(
     onShrinkToFitChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    if (slots.isEmpty()) return
+    if (count <= 0) return
 
     BoxWithConstraints(modifier = modifier) {
         val availWDp = max(40f, maxWidth.value - marginStartDp - marginEndDp)
         val availHDp = max(40f, maxHeight.value - marginTopDp - marginBottomDp)
         val boxWDp = maxWidth.value
         val boxHDp = maxHeight.value
-        val n = slots.size
+        val n = count
 
         val layoutResult = remember(
-            slots, hexSizeDp, availWDp, availHDp, freePositionMode, freeformPositions, boxWDp, boxHDp,
-            tileSizeOverrides, freeTilePlacement, extraOccupiedSlots, tileSpacingDp, marginTopDp, marginStartDp
+            slotContents, n, hexSizeDp, availWDp, availHDp, freePositionMode, freeformPositions, boxWDp, boxHDp,
+            tileSizeOverrides, freeTilePlacement, tileSpacingDp, marginTopDp, marginStartDp
         ) {
-            // Fill the actual screen rectangle (both width and height), not just a fixed
-            // symmetric hex-of-hexes outline: find how many cols/rows fit at the requested tile
-            // size, only shrinking the size if even a 1x1 grid wouldn't fit n tiles.
-            // Odd rows have one fewer cell (see below), so the real capacity is cols*rows minus
-            // the number of odd rows — using plain cols*rows here undercounted how much shrinking
-            // was needed and let n exceed the actual cell count, crashing the ranked[i] lookup below.
-            fun actualCapacity(c: RectCapacity) = c.cols * c.rows - c.rows / 2
-
+            // Every slot is a fixed cell of the global LATTICE (see there), so an app always keeps
+            // its place relative to the grid's center — changing system bars, margins, size or
+            // screen only changes which outer cells still fit, never which cell an app is in.
+            // The layout used to rank the cells of whatever rectangle fit, which reshuffled every
+            // app as soon as the available area changed (e.g. toggling FULLSCREEN MODE).
             val spacing = tileSpacingDp.toFloat()
-            var hexW = hexSizeDp.toFloat()
-            // Capacity/position math runs on the *pitch* (tile + spacing), not the tile's own
-            // size — that's what makes spacing shrink how many fit without shrinking the tiles
-            // themselves. The tile's actual rendered size (hexW/hexH below) stays spacing-free.
-            var cap = hexCapacity(hexW + spacing, availWDp, availHDp)
-            while (actualCapacity(cap) < n && hexW > 20f) {
-                hexW -= 1f
-                cap = hexCapacity(hexW + spacing, availWDp, availHDp)
-            }
-            val cols = cap.cols
-            val rows = cap.rows
-            val pitchW = hexW + spacing
-            val pitchH = cap.hexH
-            val hexH = hexW / sqrt(3f) * 2f
-
-            // Every honeycomb cell that fits the rectangle, offset-staggered rows. Odd rows get
-            // one fewer tile than even rows (5,4,5,4,...) rather than the same count shifted —
-            // that's what keeps each row centered under the next or previous instead of the
-            // whole row just sliding right, so the overall shape stays symmetric at any size/count.
-            val cells = ArrayList<Offset>(cols * rows)
-            for (row in 0 until rows) {
-                val rowCols = if (row % 2 == 0) cols else max(0, cols - 1)
-                for (col in 0 until rowCols) {
-                    cells += Offset(col * pitchW + (if (row % 2 == 1) pitchW / 2 else 0f), row * pitchH * 0.75f)
+            fun fitting(pitchW: Float): IntArray {
+                val halfW = availWDp / 2f
+                val halfH = availHDp / 2f
+                val pitchH = pitchW / sqrt(3f) * 2f
+                val out = ArrayList<Int>()
+                for (i in LATTICE_X.indices) {
+                    val x = abs(LATTICE_X[i] * pitchW)
+                    val y = abs(LATTICE_Y[i] * pitchW)
+                    if (x + pitchW / 2f <= halfW + 0.5f && y + pitchH / 2f <= halfH + 0.5f) out += i
                 }
+                return out.toIntArray()
             }
-            val cx = cells.sumOf { it.x.toDouble() }.toFloat() / cells.size
-            val cy = cells.sumOf { it.y.toDouble() }.toFloat() / cells.size
-            // closest-to-center cells first — this is what keeps the shape stable and centered
-            // as n grows/shrinks, and what the outside-in reveal delay is based on below
-            val rankedAll = cells
-                .map { c -> Triple(c, c.x - cx, c.y - cy) }
-                .sortedBy { (_, dx, dy) -> dx * dx + dy * dy }
-            val ranked = rankedAll.take(n)
+            // Shrink until COUNT cells fit AND every tile that has an app is on screen — an app
+            // must never silently vanish because the screen got shorter (landscape, bigger SIZE).
+            val required = slotContents.filterValues { it.isNotEmpty() }.keys
+            fun ok(f: IntArray) = f.size >= n && (required.isEmpty() || f.toHashSet().containsAll(required))
+            var hexW = hexSizeDp.toFloat()
+            var fit = fitting(hexW + spacing)
+            while (!ok(fit) && hexW > 20f) {
+                hexW -= 1f
+                fit = fitting(hexW + spacing)
+            }
+            val pitchW = hexW + spacing
+            val pitchH = pitchW / sqrt(3f) * 2f
+            val hexH = hexW / sqrt(3f) * 2f
+            val main = fit.take(n)
+            val pinned = fit.drop(n).filter { slotContents[it]?.isNotEmpty() == true }
+            val shown = main + pinned
 
+            // Center the occupied shape's bounding box in the available area (all cells fit with
+            // the lattice anchored at the center, so re-centering keeps them on screen).
             var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
             var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
-            ranked.forEach { (_, dx, dy) ->
-                minX = min(minX, dx - pitchW / 2); maxX = max(maxX, dx + pitchW / 2)
-                minY = min(minY, dy - pitchH / 2); maxY = max(maxY, dy + pitchH / 2)
+            main.forEach { i ->
+                val x = LATTICE_X[i] * pitchW
+                val y = LATTICE_Y[i] * pitchW
+                minX = min(minX, x - pitchW / 2); maxX = max(maxX, x + pitchW / 2)
+                minY = min(minY, y - pitchH / 2); maxY = max(maxY, y + pitchH / 2)
             }
-            // Centered within the space marginStartDp..(boxWDp - marginEndDp), not the raw box —
-            // equal margins reduce to the old boxWDp/2 centering exactly.
+            if (main.isEmpty()) { minX = 0f; maxX = 0f; minY = 0f; maxY = 0f }
             val offsetX = marginStartDp + availWDp / 2 - (minX + maxX) / 2
             val offsetY = marginTopDp + availHDp / 2 - (minY + maxY) / 2
-            val maxDist = ranked.maxOf { (_, dx, dy) -> sqrt(dx * dx + dy * dy) }.let { if (it == 0f) 1f else it }
+            val maxDist = main.maxOfOrNull { i -> hypot(LATTICE_X[i] * pitchW, LATTICE_Y[i] * pitchW) }?.takeIf { it > 0f } ?: 1f
 
-            // Defensive: should always hold given actualCapacity() above, but never index past
-            // what actually got generated — degrade to fewer rendered tiles rather than crash.
-            val rankedTiles = slots.take(ranked.size).mapIndexed { i, slotApps ->
-                val (_, dx, dy) = ranked[i]
-                val dist = sqrt(dx * dx + dy * dy)
-                TileLayout(
-                    apps = slotApps,
-                    index = i,
-                    centerXDp = offsetX + dx,
-                    centerYDp = offsetY + dy,
-                    widthDp = hexW.dp,
-                    heightDp = hexH.dp,
-                    delayMs = ((maxDist - dist) / maxDist * 350f).toInt()
-                )
-            }
-            // Cells beyond COUNT that still fit the screen at this tile size — pinned tiles render
-            // there regardless of [freeTilePlacement] (once placed, an app stays put same as any
-            // other tile); only whether NEW empty ones are offered as drag targets depends on the
-            // toggle (see extraCells below). Bounded to what rankedAll actually generated, same
-            // defensive reasoning as ranked.size above — a pin whose rank no longer fits on screen
-            // (smaller tile size, smaller screen) simply isn't shown until it fits again.
-            val pinnedIndices = extraOccupiedSlots.keys.filter { it >= ranked.size && it < rankedAll.size }.toSet()
-            val pinnedTiles = pinnedIndices.mapNotNull { idx ->
-                val apps = extraOccupiedSlots[idx] ?: return@mapNotNull null
-                val (_, dx, dy) = rankedAll[idx]
-                TileLayout(
-                    apps = apps,
-                    index = idx,
-                    centerXDp = offsetX + dx,
-                    centerYDp = offsetY + dy,
-                    widthDp = hexW.dp,
-                    heightDp = hexH.dp,
-                    delayMs = 0
-                )
-            }
-            val positionedTiles = rankedTiles + pinnedTiles
-            // Explicit freeform positions override the honeycomb slot entirely while the mode is
-            // on — a tile the user hasn't dragged yet still falls back to its normal position, so
+            fun cell(i: Int, apps: List<AppInfo>, delay: Boolean) = TileLayout(
+                apps = apps,
+                index = i,
+                centerXDp = offsetX + LATTICE_X[i] * pitchW,
+                centerYDp = offsetY + LATTICE_Y[i] * pitchW,
+                widthDp = hexW.dp,
+                heightDp = hexH.dp,
+                delayMs = if (delay) ((maxDist - hypot(LATTICE_X[i] * pitchW, LATTICE_Y[i] * pitchW)) / maxDist * 350f).toInt() else 0
+            )
+            val positionedTiles = main.map { cell(it, slotContents[it].orEmpty(), true) } +
+                pinned.map { cell(it, slotContents[it].orEmpty(), false) }
+
+            // Explicit freeform positions override the lattice cell entirely while the mode is on —
+            // a tile the user hasn't dragged yet still falls back to its normal position, so
             // switching the mode on doesn't scatter everything to (0,0) first.
             val tileList = if (freePositionMode) {
                 positionedTiles.map { tile ->
                     val pos = freeformPositions[tile.index] ?: return@map tile
-                    // Re-clamped defensively at render time too (not just at drop time) in case the
-                    // screen size changed since — e.g. rotation — and the stored position no longer
-                    // fits.
+                    // Re-clamped at render time too, in case the screen changed since the drop.
                     val clampedX = pos.x.coerceIn(0f, max(0f, boxWDp - hexW))
                     val clampedY = pos.y.coerceIn(0f, max(0f, boxHDp - hexH))
                     tile.copy(centerXDp = clampedX + hexW / 2, centerYDp = clampedY + hexH / 2)
                 }
             } else positionedTiles
 
-            // A per-tile size override scales around the tile's own already-resolved center — it
-            // never shifts position, whether that position came from the honeycomb or a freeform
-            // drag, so resizing never itself moves anything.
+            // A per-tile size override scales around the tile's own already-resolved center.
             val sizedTileList = if (tileSizeOverrides.isEmpty()) tileList else tileList.map { tile ->
                 val percent = tileSizeOverrides[tile.index] ?: return@map tile
                 val scale = percent.coerceIn(50, 200) / 100f
@@ -368,30 +357,15 @@ fun HexGrid(
             }
 
             // Genuinely free landing spots beyond COUNT — only surfaced while free tile placement
-            // is on, so a plain drag never picks up an invisible target the user can't see. No
-            // adjacency restriction: every cell that fits the screen at this size is offered,
-            // exactly like the honeycomb's own COUNT cells are.
+            // is on, so a plain drag never picks up an invisible target the user can't see.
             val extraCells = if (freeTilePlacement) {
-                (ranked.size until rankedAll.size).filterNot { it in pinnedIndices }.map { idx ->
-                    val (_, dx, dy) = rankedAll[idx]
-                    TileLayout(
-                        apps = emptyList(),
-                        index = idx,
-                        centerXDp = offsetX + dx,
-                        centerYDp = offsetY + dy,
-                        widthDp = hexW.dp,
-                        heightDp = hexH.dp,
-                        delayMs = 0
-                    )
-                }
+                fit.drop(n).filter { slotContents[it].isNullOrEmpty() }.map { cell(it, emptyList(), false) }
             } else emptyList()
 
-            LayoutResult(sizedTileList, extraCells, shrunk = hexW < hexSizeDp.toFloat() - 0.5f)
+            LayoutResult(sizedTileList, extraCells, shrunk = hexW < hexSizeDp.toFloat() - 0.5f, main = main, rendered = shown.toSet(), pitchWDp = pitchW)
         }
-        // In free position mode tiles can visually overlap (spacing is push-apart, not exact),
-        // and draw order = hit-test priority order (see hitTile below). Without this, an empty
-        // "+" placeholder drawn after a real tile can occlude it entirely. Occupied tiles always
-        // draw on top of empty ones; order is otherwise stable.
+        // In free position mode tiles can visually overlap, and draw order = hit-test priority
+        // order (see hitTile below). Occupied tiles always draw on top of empty ones.
         val tiles = if (freePositionMode) {
             layoutResult.tiles.sortedBy { it.apps.isNotEmpty() }
         } else {
@@ -399,16 +373,7 @@ fun HexGrid(
         }
         val extraCells = layoutResult.extraCells
         LaunchedEffect(layoutResult.shrunk) { onShrinkToFitChange(layoutResult.shrunk) }
-        // Which pinned (beyond-[slots]) indices are actually rendered right now — shrinks or grows
-        // with SIZE/COUNT/spacing/margins exactly like the rest of the layout. The caller needs
-        // this to know whether a pinned app is genuinely reachable on screen, since an app pinned
-        // at an index the current layout no longer has room for isn't just hidden — with nothing
-        // marking it "still assigned," it'd otherwise silently block that app from being picked
-        // again anywhere else, with no visible tile to explain why.
-        val visibleExtraIndices = remember(tiles, slots.size) {
-            tiles.mapNotNull { it.index.takeIf { idx -> idx >= slots.size } }.toSet()
-        }
-        LaunchedEffect(visibleExtraIndices) { onVisibleExtraIndicesChange(visibleExtraIndices) }
+        LaunchedEffect(layoutResult.main, layoutResult.rendered) { onVisibleSlotsChange(layoutResult.main, layoutResult.rendered) }
 
         val density = LocalDensity.current
         // A geometry change while empty tiles are hidden would otherwise be invisible — SPACING
@@ -422,7 +387,7 @@ fun HexGrid(
         // freshest on a first launch), it reads as a glitch rather than the intended callout.
         var revealHiddenEmpty by remember { mutableStateOf(false) }
         val isFirstRevealCheck = remember { mutableStateOf(true) }
-        LaunchedEffect(hexSizeDp, slots.size, tileSpacingDp, marginTopDp, marginBottomDp, marginStartDp, marginEndDp, hideEmptyTiles) {
+        LaunchedEffect(hexSizeDp, count, tileSpacingDp, marginTopDp, marginBottomDp, marginStartDp, marginEndDp, hideEmptyTiles) {
             if (isFirstRevealCheck.value) {
                 isFirstRevealCheck.value = false
             } else if (hideEmptyTiles) {
@@ -439,7 +404,18 @@ fun HexGrid(
         val occupiedTiles = remember(tiles) { tiles.filter { it.apps.isNotEmpty() } }
         fun hitTile(point: Offset, includeHidden: Boolean = false): Int? {
             val candidates = if (includeHidden || !hideEmptyTiles || revealHiddenEmpty) tiles else occupiedTiles
-            return candidates.lastOrNull { hexContains(point, it, density) }?.index
+            // Where tiles overlap (a per-tile SIZE above 100%, freeform crowding) the one drawn on top
+            // wins: bigger tiles draw above smaller ones, occupied above empty.
+            candidates.filter { hexContains(point, it, density) }
+                .maxWithOrNull(compareBy<TileLayout>({ it.widthDp.value }, { it.apps.isNotEmpty() }, { candidates.indexOf(it) }))
+                ?.let { return it.index }
+            // A tap in the thin gap between two hexes means the nearer tile, not the background
+            // behind it (which opens search) — only within ~half a cell of a tile center, so a tap
+            // clearly outside the grid still reaches the background.
+            val d = density.density
+            val reach = layoutResult.pitchWDp * 0.62f * d
+            return candidates.minByOrNull { (point.x - it.centerXDp * d).let { v -> v * v } + (point.y - it.centerYDp * d).let { v -> v * v } }
+                ?.takeIf { hypot(point.x - it.centerXDp * d, point.y - it.centerYDp * d) <= reach }?.index
         }
         // Snap mode's whole point is a forgiving target — released anywhere, not just precisely
         // on the target's own small hex hitbox — so this picks whichever of [candidates] center
@@ -503,33 +479,25 @@ fun HexGrid(
         // the same way — long enough that a real drag (which moves almost immediately once armed)
         // has already set isDragging and pre-empts it, short enough that just holding still opens
         // the menu on its own instead of waiting for the finger to lift.
+        // Background: hold → Settings opens by itself (nothing else a background press can become).
+        // Tile: hold → a short vibration marks it "picked up"; from there, MOVING drags the tile
+        // and LIFTING opens its menu (see the release branch below). The menu used to pop open
+        // by itself while still held, which cut a slow drag off mid-gesture and left the menu
+        // sitting over the tile being dragged.
+        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
         LaunchedEffect(activeSlot, pressActive) {
             if (pressActive) {
-                delay(500)
-                longPressArmed = true
                 val swipeUpPx = with(density) { SWIPE_UP_THRESHOLD_DP.dp.toPx() }
                 if (pressStartedOnBackground) {
-                    // Same total press-down-to-auto-fire shape as the tile branch below: the
-                    // 500ms arm delay above already ate part of mainMenuAutoOpenSeconds, this
-                    // grace window makes up the rest (floor of 500ms so lifting the finger right
-                    // as it arms can't fire Settings on a press that was never really "held").
-                    val graceMs = (mainMenuAutoOpenSeconds.coerceIn(1, 60) * 1000L - 500L).coerceAtLeast(500L)
-                    delay(graceMs)
+                    delay(LONG_PRESS_ARM_MS)
+                    longPressArmed = true
+                    delay((mainMenuDelayMs - LONG_PRESS_ARM_MS).coerceAtLeast(150L))
                     if (pressActive && maxUpDist <= swipeUpPx) onLongPressBackground()
                 } else {
-                    // Total time from press-down to auto-fire is colorMenuAutoOpenSeconds — the
-                    // 500ms arm delay above already ate part of that, and this grace window (kept
-                    // at least 500ms so a real drag, which moves almost immediately once armed,
-                    // still has a moment to set isDragging and pre-empt it) makes up the rest.
-                    val graceMs = (colorMenuAutoOpenSeconds.coerceIn(1, 60) * 1000L - 500L).coerceAtLeast(500L)
-                    delay(graceMs)
-                    val slot = activeSlot
-                    if (pressActive && !isDragging && maxUpDist <= swipeUpPx && slot != null) {
-                        val slotApps = tiles.firstOrNull { it.index == slot }?.apps.orEmpty()
-                        if (slotApps.isNotEmpty()) {
-                            longPressSlotFired = true
-                            onLongPressSlot(slotApps, slot, lastPointerPos)
-                        }
+                    delay(colorMenuDelayMs.toLong().coerceAtLeast(LONG_PRESS_ARM_MS))
+                    if (pressActive && maxUpDist <= swipeUpPx && activeSlot != null) {
+                        longPressArmed = true
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                     }
                 }
             }
@@ -578,11 +546,13 @@ fun HexGrid(
                             maxUpDist = 0f
                             val swipeStartPos = down.position
                             var lastPos = down.position
+                            var maxMove = 0f
                             try {
                                 while (true) {
                                     val event = awaitPointerEvent()
                                     val change = event.changes.firstOrNull() ?: break
                                     lastPos = change.position
+                                    maxMove = max(maxMove, hypot(change.position.x - swipeStartPos.x, change.position.y - swipeStartPos.y))
                                     val dyUp = swipeStartPos.y - change.position.y
                                     val dxSide = abs(change.position.x - swipeStartPos.x)
                                     if (dyUp > maxUpDist && dyUp > dxSide) maxUpDist = dyUp
@@ -596,7 +566,9 @@ fun HexGrid(
                                     // silently swallow the gesture instead of still recognizing it.
                                     maxUpDist > swipeUpThresholdPx -> onSwipeUpBackground()
                                     longPressArmed -> {}
-                                    else -> onOpen()
+                                    // Only a real tap opens the grid — a sideways swipe (e.g. the system
+                                    // back gesture passing over the screen) does nothing.
+                                    maxMove <= dragSlopPx -> onOpen()
                                 }
                             } finally {
                                 pressActive = false
@@ -652,7 +624,7 @@ fun HexGrid(
                                     // already turned into a clear swipe (armed by an unusually slow
                                     // flick) can't still be picked up as a tile drag once it crosses
                                     // the ordinary drag slop.
-                                    if (longPressArmed && movedPx > dragSlopPx && activeSlot != null &&
+                                    if (longPressArmed && movedPx > dragSlopPx && activeSlot != null && !layoutLocked &&
                                         maxUpDist <= swipeUpThresholdPx && maxSideDist <= swipeSideThresholdPx
                                     ) {
                                         // Held still long enough, then dragged — pick up the tile
@@ -745,7 +717,9 @@ fun HexGrid(
                                     // same way swiping up does, giving a second, simpler gesture
                                     // for the same destination. The grid can still be collapsed via
                                     // the system back gesture (see BackHandler in LauncherScreen).
-                                    else -> onSwipeUpBackground()
+                                    // Only a real tap — a sideways swipe across the background (the system
+                                    // back gesture, a mis-aimed drag) must not pop search open.
+                                    hypot(lastPointerPos.x - downPos.x, lastPointerPos.y - downPos.y) <= dragSlopPx && maxSideDist <= swipeSideThresholdPx -> onSwipeUpBackground()
                                 }
                             }
                         } finally {
@@ -771,11 +745,16 @@ fun HexGrid(
                 ) {
                     return@forEach
                 }
+                // Keyed by slot, not by position in this loop: with hidden empty tiles, a skipped
+                // tile shifted every later tile's composition slot, so their remembered animation
+                // state was thrown away and they visibly re-played their reveal on every press.
+                key(tile.index) {
                 HexTile(
                     tile = tile,
                     isOpen = isOpen,
                     isActive = tile.index == activeSlot || (isDragging && tile.index == dragTargetSlot),
                     isDragging = beingDragged,
+                    folderName = folderNames[tile.index],
                     colorHex = tile.apps.firstOrNull()?.let { tileColors[it.packageName] },
                     showIcon = showIcons,
                     iconSizePercent = iconSizePercent,
@@ -783,6 +762,8 @@ fun HexGrid(
                     animationSpeed = animationSpeed,
                     modifier = Modifier
                         .offset(tile.centerXDp.dp - tile.widthDp / 2, tile.centerYDp.dp - tile.heightDp / 2)
+                        // Enlarged tiles (per-tile SIZE) draw over their neighbors, not under them.
+                        .zIndex(tile.widthDp.value / 1000f + if (tile.apps.isNotEmpty()) 0.5f else 0f)
                         .let {
                             if (beingDragged) {
                                 it.offset { IntOffset(dragOffsetPx.x.roundToInt(), dragOffsetPx.y.roundToInt()) }
@@ -790,6 +771,7 @@ fun HexGrid(
                             } else it
                         }
                 )
+                }
             }
 
             // Genuinely empty landing spots beyond COUNT — only shown while actually dragging in
@@ -817,3 +799,8 @@ fun HexGrid(
         }
     }
 }
+
+/** [indices] (slot indices) in reading order — top row first, left to right — so things filled in
+ *  that order (AUTO-FILL) read naturally instead of spiraling out from the center. */
+internal fun slotReadingOrder(indices: List<Int>): List<Int> =
+    indices.sortedWith(compareBy<Int>({ (LATTICE_Y[it] * 1000).roundToInt() }, { LATTICE_X[it] }))

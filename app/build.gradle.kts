@@ -12,8 +12,8 @@ android {
         applicationId = "com.eversorhn.laun"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.7.7"
+        versionCode = 14
+        versionName = "0.8.0"
     }
 
     buildTypes {

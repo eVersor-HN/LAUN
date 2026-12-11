@@ -48,11 +48,12 @@ import com.eversorhn.laun.ui.theme.MonoFontFamily
 
 /**
  * App picker for a grid slot — tapping an empty tile opens this, as does "EDIT APPS" on an
- * occupied one. A centered dialog (not a bottom sheet) so it doesn't crowd the honeycomb, with a
- * search field since the full app list can run into the hundreds.
+ * occupied one.
  *
- * Multi-select: picking one app makes a normal tile, picking more than one makes a folder tile —
- * taps toggle membership instead of closing immediately, confirmed with DONE.
+ * Built for the fewest taps: for an empty tile ([singleTapAssigns]) one tap on an app assigns it
+ * and closes. A long press starts a selection instead (folder mode) — from then on taps toggle and
+ * DONE confirms. Editing an existing tile opens straight in selection mode with its apps checked.
+ * The keyboard only comes up when the search field is tapped, so the list isn't half-hidden.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -60,23 +61,14 @@ fun AppPickerSheet(
     apps: List<AppInfo>,
     initiallySelected: Set<String>,
     immersiveEnabled: Boolean,
+    singleTapAssigns: Boolean = initiallySelected.isEmpty(),
     onConfirm: (List<String>) -> Unit,
-    /** name == null (or blank) clears the override, reverting to the app's real label. */
-    onRenameApp: (packageName: String, name: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf(initiallySelected) }
-    var renameTarget by remember { mutableStateOf<AppInfo?>(null) }
-    val filtered = remember(apps, query) {
-        if (query.isBlank()) apps else apps.filter { it.label.contains(query, ignoreCase = true) }
-    }
-    val focusRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-        keyboard?.show()
-    }
+    val selecting = !singleTapAssigns || selected.isNotEmpty()
+    val filtered = remember(apps, query) { rankApps(apps, query) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         HideSystemBarsWhileShown(immersiveEnabled)
@@ -84,7 +76,7 @@ fun AppPickerSheet(
         Column(
             modifier = Modifier
                 .widthIn(max = 340.dp)
-                .heightIn(max = 520.dp)
+                .heightIn(max = 560.dp)
                 .background(LaunColors.bg2)
                 .border(1.dp, LaunColors.border)
                 .padding(vertical = 16.dp)
@@ -94,54 +86,31 @@ fun AppPickerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (selected.size > 1) "FOLDER (${selected.size})" else "CHOOSE APPS",
+                    text = when {
+                        selected.size > 1 -> "FOLDER (${selected.size})"
+                        selecting -> "CHOOSE APPS"
+                        else -> "TAP = ADD · HOLD = FOLDER"
+                    },
                     color = LaunColors.dim,
                     fontFamily = MonoFontFamily,
                     fontSize = 10.sp,
                     letterSpacing = 1.sp
                 )
-                Text(
-                    text = "DONE",
-                    color = LaunColors.fg,
-                    fontFamily = MonoFontFamily,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.clickable { onConfirm(selected.toList()) }
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
-                    .border(1.dp, LaunColors.border)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                if (query.isEmpty()) {
+                if (selecting) {
                     Text(
-                        text = "SEARCH_",
-                        color = LaunColors.dim,
-                        fontFamily = MonoFontFamily,
-                        fontSize = 12.sp,
-                        letterSpacing = 0.6.sp
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    textStyle = TextStyle(
+                        text = "DONE",
                         color = LaunColors.fg,
                         fontFamily = MonoFontFamily,
-                        fontSize = 12.sp,
-                        letterSpacing = 0.6.sp
-                    ),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(LaunColors.fg),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester)
-                )
+                        fontSize = 10.sp,
+                        letterSpacing = 1.sp,
+                        modifier = Modifier.clickable { onConfirm(selected.toList()) }
+                    )
+                }
             }
+
+            SearchField(query = query, onQueryChange = { query = it }, autoFocus = false, onSubmit = {
+                if (!selecting) filtered.firstOrNull()?.let { onConfirm(listOf(it.packageName)) }
+            })
 
             if (filtered.isEmpty()) {
                 Text(
@@ -152,17 +121,18 @@ fun AppPickerSheet(
                     modifier = Modifier.padding(20.dp)
                 )
             } else {
-                LazyColumn(modifier = Modifier.fillMaxWidth().height(400.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxWidth().height(440.dp)) {
                     items(filtered, key = { it.packageName }) { app ->
                         val isSelected = app.packageName in selected
+                        fun toggle() {
+                            selected = if (isSelected) selected - app.packageName else selected + app.packageName
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .combinedClickable(
-                                    onClick = {
-                                        selected = if (isSelected) selected - app.packageName else selected + app.packageName
-                                    },
-                                    onLongClick = { renameTarget = app }
+                                    onClick = { if (selecting) toggle() else onConfirm(listOf(app.packageName)) },
+                                    onLongClick = { toggle() }
                                 )
                                 .padding(horizontal = 20.dp, vertical = 14.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -170,7 +140,7 @@ fun AppPickerSheet(
                         ) {
                             Text(
                                 text = highlightedLabel(app.label, query),
-                                color = if (isSelected) LaunColors.fg else LaunColors.dim,
+                                color = if (isSelected || !selecting) LaunColors.fg else LaunColors.dim,
                                 fontFamily = HeadFontFamily,
                                 fontSize = 13.sp
                             )
@@ -196,89 +166,139 @@ fun AppPickerSheet(
             }
         }
     }
+}
 
-    renameTarget?.let { app ->
-        var name by remember(app.packageName) { mutableStateOf(app.label) }
-        val renameFocusRequester = remember { FocusRequester() }
-        val renameKeyboard = LocalSoftwareKeyboardController.current
-        LaunchedEffect(app.packageName) {
-            renameFocusRequester.requestFocus()
-            renameKeyboard?.show()
+/** The terminal-style search box shared by the app picker and app search. [onSubmit] fires on
+ *  the keyboard's enter/search key. */
+@Composable
+internal fun SearchField(query: String, onQueryChange: (String) -> Unit, autoFocus: Boolean, onSubmit: () -> Unit) {
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    if (autoFocus) {
+        LaunchedEffect(Unit) {
+            focusRequester.requestFocus()
+            keyboard?.show()
         }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 10.dp)
+            .border(1.dp, LaunColors.border)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        if (query.isEmpty()) {
+            Text(text = "SEARCH_", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 12.sp, letterSpacing = 0.6.sp)
+        }
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            textStyle = TextStyle(color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 12.sp, letterSpacing = 0.6.sp),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(LaunColors.fg),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Go),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { onSubmit() }),
+            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
+        )
+    }
+}
 
-        Dialog(onDismissRequest = { renameTarget = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            HideSystemBarsWhileShown(immersiveEnabled)
+/**
+ * Search ranking: name starts with the query, then a word in the name starts with it, then it
+ * appears anywhere, then the letters appear in order ("gm" → Gmail). Alphabetical within each.
+ */
+internal fun rankApps(apps: List<AppInfo>, query: String): List<AppInfo> {
+    val q = query.trim()
+    if (q.isEmpty()) return apps
+    fun score(label: String): Int {
+        val l = label.lowercase()
+        val ql = q.lowercase()
+        return when {
+            l.startsWith(ql) -> 0
+            l.split(' ', '-', '_', '.').any { it.startsWith(ql) } -> 1
+            l.contains(ql) -> 2
+            isSubsequence(ql, l) -> 3
+            else -> -1
+        }
+    }
+    return apps.map { it to score(it.label) }.filter { it.second >= 0 }.sortedWith(compareBy({ it.second }, { it.first.label.lowercase() })).map { it.first }
+}
 
-            Column(
+private fun isSubsequence(q: String, s: String): Boolean {
+    var i = 0
+    for (c in s) if (i < q.length && c == q[i]) i++
+    return i == q.length
+}
+
+/** Small rename dialog — used for single tiles (custom app name) and folders (folder name). */
+@Composable
+internal fun RenameDialog(
+    title: String,
+    initial: String,
+    immersiveEnabled: Boolean,
+    /** null = reset to the default name. */
+    onSave: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember { mutableStateOf(initial) }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+        keyboard?.show()
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        HideSystemBarsWhileShown(immersiveEnabled)
+        Column(
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .background(LaunColors.bg2)
+                .border(1.dp, LaunColors.border)
+                .padding(20.dp)
+        ) {
+            Text(text = title, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp)
+            Box(
                 modifier = Modifier
-                    .widthIn(max = 320.dp)
-                    .background(LaunColors.bg2)
+                    .fillMaxWidth()
+                    .padding(top = 14.dp)
                     .border(1.dp, LaunColors.border)
-                    .padding(20.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
+                BasicTextField(
+                    value = name,
+                    onValueChange = { if (it.length <= MAX_CUSTOM_APP_NAME_LENGTH) name = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = LaunColors.fg, fontFamily = HeadFontFamily, fontSize = 13.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(LaunColors.fg),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onSave(name) }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
+                )
+            }
+            Text(
+                text = "${name.length}/$MAX_CUSTOM_APP_NAME_LENGTH",
+                color = LaunColors.dim,
+                fontFamily = MonoFontFamily,
+                fontSize = 9.sp,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            Row(modifier = Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
-                    text = "RENAME TILE",
+                    text = "RESET",
                     color = LaunColors.dim,
                     fontFamily = MonoFontFamily,
                     fontSize = 10.sp,
-                    letterSpacing = 1.sp
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.clickable { onSave(null) }.padding(6.dp)
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 14.dp)
-                        .border(1.dp, LaunColors.border)
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    BasicTextField(
-                        value = name,
-                        onValueChange = { if (it.length <= MAX_CUSTOM_APP_NAME_LENGTH) name = it },
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = LaunColors.fg,
-                            fontFamily = HeadFontFamily,
-                            fontSize = 13.sp
-                        ),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(LaunColors.fg),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(renameFocusRequester)
-                    )
-                }
                 Text(
-                    text = "${name.length}/$MAX_CUSTOM_APP_NAME_LENGTH",
-                    color = LaunColors.dim,
+                    text = "SAVE",
+                    color = LaunColors.fg,
                     fontFamily = MonoFontFamily,
-                    fontSize = 9.sp,
-                    modifier = Modifier.padding(top = 4.dp)
+                    fontSize = 10.sp,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.clickable { onSave(name) }.padding(6.dp)
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "RESET",
-                        color = LaunColors.dim,
-                        fontFamily = MonoFontFamily,
-                        fontSize = 10.sp,
-                        letterSpacing = 1.sp,
-                        modifier = Modifier.clickable {
-                            onRenameApp(app.packageName, null)
-                            renameTarget = null
-                        }
-                    )
-                    Text(
-                        text = "SAVE",
-                        color = LaunColors.fg,
-                        fontFamily = MonoFontFamily,
-                        fontSize = 10.sp,
-                        letterSpacing = 1.sp,
-                        modifier = Modifier.clickable {
-                            onRenameApp(app.packageName, name)
-                            renameTarget = null
-                        }
-                    )
-                }
             }
         }
     }
