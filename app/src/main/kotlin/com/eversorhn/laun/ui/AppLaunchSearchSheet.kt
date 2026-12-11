@@ -62,17 +62,10 @@ fun AppLaunchSearchSheet(
 ) {
     var query by remember { mutableStateOf("") }
     var hideTarget by remember { mutableStateOf<AppInfo?>(null) }
-    val filtered = remember(apps, query) {
-        if (query.isBlank()) apps else apps.filter { it.label.contains(query, ignoreCase = true) }
-    }
-    val focusRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-        keyboard?.show()
-    }
+    val filtered = remember(apps, query) { rankApps(apps, query) }
+    // Auto-launch only on a real (substring) match — a lone fuzzy letters-in-order hit is a guess.
     LaunchedEffect(filtered, query) {
-        if (query.isNotBlank() && filtered.size == 1) onLaunch(filtered[0])
+        if (query.isNotBlank() && filtered.size == 1 && filtered[0].label.contains(query.trim(), ignoreCase = true)) onLaunch(filtered[0])
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -101,38 +94,7 @@ fun AppLaunchSearchSheet(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
             )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
-                    .border(1.dp, LaunColors.border)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = "SEARCH_",
-                        color = LaunColors.dim,
-                        fontFamily = MonoFontFamily,
-                        fontSize = 12.sp,
-                        letterSpacing = 0.6.sp
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        color = LaunColors.fg,
-                        fontFamily = MonoFontFamily,
-                        fontSize = 12.sp,
-                        letterSpacing = 0.6.sp
-                    ),
-                    cursorBrush = SolidColor(LaunColors.fg),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester)
-                )
-            }
+            SearchField(query = query, onQueryChange = { query = it }, autoFocus = true, onSubmit = { filtered.firstOrNull()?.let(onLaunch) })
 
             if (filtered.isEmpty()) {
                 Text(

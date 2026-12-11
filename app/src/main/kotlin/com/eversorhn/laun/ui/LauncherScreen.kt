@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
@@ -34,11 +35,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
@@ -71,7 +69,12 @@ private suspend fun loadWallpaperBitmap(context: Context): ImageBitmap? =
  *  user explicitly picks the OLED BLACK background option, and automatically whenever the real
  *  wallpaper isn't shown in-app, so switching away to another app never flashes the actual system
  *  wallpaper underneath (see the showWallpaper LaunchedEffect below). */
+/** Debug-only kill switch (see MainActivity's debug extras) so automated UI stress tests can't
+ *  overwrite the test device's real wallpaper by randomly picking OLED BLACK. */
+@Volatile internal var debugBlockSystemWallpaper = false
+
 private suspend fun setSystemWallpaperBlack(context: Context) {
+    if (debugBlockSystemWallpaper) return
     withContext(Dispatchers.IO) {
         try {
             val bmp = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
@@ -154,10 +157,20 @@ fun LauncherScreen(
     // Installing/uninstalling an app while LAUN is running (the normal case — you background the
     // launcher to go install something from the Play Store) must update the app-picker and any
     // slot referencing a now-gone package without needing the launcher process to restart.
+    //
+    // One app update delivers REMOVED + ADDED + REPLACED back to back — each used to start its own
+    // full reload of every app and icon, and whichever finished last won, so an older result
+    // could overwrite a newer one. Now a new event cancels the pending reload and waits briefly
+    // for the burst to settle, so a burst costs one reload and the result is always the latest.
+    var reloadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     DisposableEffect(Unit) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context, intent: Intent) {
-                reloadScope.launch { rawApps = repository.loadApps() }
+                reloadJob?.cancel()
+                reloadJob = reloadScope.launch {
+                    kotlinx.coroutines.delay(400)
+                    rawApps = repository.loadApps()
+                }
             }
         }
         val filter = IntentFilter().apply {
@@ -187,6 +200,8 @@ fun LauncherScreen(
     var colorPickerApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     var colorPickerAnchor by remember { mutableStateOf(Offset.Zero) }
     var appPickerSlot by remember { mutableStateOf<Int?>(null) }
+    var renameRequest by remember { mutableStateOf<Pair<Int, List<AppInfo>>?>(null) }
+    var showGlobalIconPack by remember { mutableStateOf(false) }
     var showAppSearch by remember { mutableStateOf(false) }
     var folderSlot by remember { mutableStateOf<Int?>(null) }
     var showHiddenApps by remember { mutableStateOf(false) }
@@ -213,6 +228,8 @@ fun LauncherScreen(
         showLauncherHint = false
         showGestureHint = false
         showBatteryHint = false
+        renameRequest = null
+        showGlobalIconPack = false
     }
     // Gated on settingsState (nullable) rather than settings.hasShownDefaultLauncherHint directly —
     // collectAsState's `initial` default (hasShownDefaultLauncherHint = false) would otherwise make
@@ -260,10 +277,10 @@ fun LauncherScreen(
     val (liveMarginBottomDp, setLiveMarginBottomDp) = rememberLiveSetting(settings.marginBottomDp) { prefs.setMarginBottom(it) }
     val (liveMarginStartDp, setLiveMarginStartDp) = rememberLiveSetting(settings.marginStartDp) { prefs.setMarginStart(it) }
     val (liveMarginEndDp, setLiveMarginEndDp) = rememberLiveSetting(settings.marginEndDp) { prefs.setMarginEnd(it) }
-    val (liveColorMenuAutoOpenSeconds, setLiveColorMenuAutoOpenSeconds) =
-        rememberLiveSetting(settings.colorMenuAutoOpenSeconds) { prefs.setColorMenuAutoOpenSeconds(it) }
-    val (liveMainMenuAutoOpenSeconds, setLiveMainMenuAutoOpenSeconds) =
-        rememberLiveSetting(settings.mainMenuAutoOpenSeconds) { prefs.setMainMenuAutoOpenSeconds(it) }
+    val (liveColorMenuDelayMs, setLiveColorMenuDelayMs) =
+        rememberLiveSetting(settings.colorMenuDelayMs) { prefs.setColorMenuDelayMs(it) }
+    val (liveMainMenuDelayMs, setLiveMainMenuDelayMs) =
+        rememberLiveSetting(settings.mainMenuDelayMs) { prefs.setMainMenuDelayMs(it) }
     val (liveIconSizePercent, setLiveIconSizePercent) = rememberLiveSetting(settings.iconSizePercent) { prefs.setIconSizePercent(it) }
     val (liveAnimationSpeed, setLiveAnimationSpeed) = rememberLiveSetting(settings.animationSpeed) { prefs.setAnimationSpeed(it) }
     val (liveBackgroundOpacity, setLiveBackgroundOpacity) = rememberLiveSetting(settings.backgroundOpacity) { prefs.setBackgroundOpacity(it) }
@@ -303,25 +320,35 @@ fun LauncherScreen(
     }
 
     val appsByPackage = remember(apps) { apps.associateBy { it.packageName } }
-    val slots = remember(appsByPackage, settings.slotApps, liveHexCount) {
-        (0 until liveHexCount).map { i -> (settings.slotApps[i] ?: emptyList()).mapNotNull { appsByPackage[it] } }
+    // Every assigned slot with its still-installed apps, keyed by slot index (a fixed lattice
+    // cell — see HexGrid's LATTICE). Which slots form the COUNT grid and which are on screen at
+    // all depends on the screen, so HexGrid reports both back.
+    val slotContents = remember(appsByPackage, settings.slotApps) {
+        settings.slotApps.mapValues { (_, pkgs) -> pkgs.mapNotNull { appsByPackage[it] } }.filterValues { it.isNotEmpty() }
     }
-    // Slots beyond liveHexCount that were manually pinned somewhere on screen via free tile
-    // placement — rendered at their own fixed position regardless of COUNT. See HexGrid's
-    // freeTilePlacement/extraOccupiedSlots.
-    val pinnedSlots = remember(appsByPackage, settings.slotApps, liveHexCount) {
-        settings.slotApps
-            .filterKeys { it >= liveHexCount }
-            .mapValues { (_, pkgs) -> pkgs.mapNotNull { appsByPackage[it] } }
-            .filterValues { it.isNotEmpty() }
+    var mainSlotIndices by remember { mutableStateOf<List<Int>?>(null) }
+    var renderedSlotIndices by remember { mutableStateOf<Set<Int>?>(null) }
+    val slots = remember(slotContents, mainSlotIndices, liveHexCount) {
+        (mainSlotIndices ?: (0 until liveHexCount).toList()).map { slotContents[it].orEmpty() }
     }
-    // Which of pinnedSlots' keys HexGrid is actually rendering right now — SIZE/COUNT/spacing/
-    // margins can all shrink capacity below a previously-pinned index, and an app stuck there
-    // with no visible tile shouldn't also stay stuck excluded from every picker (see
-    // assignedElsewhere below).
-    var visiblePinnedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
     val freeformPositions = remember(settings.freeformPositions) {
         settings.freeformPositions.mapValues { (_, xy) -> Offset(xy.first, xy.second) }
+    }
+
+    // EXPORT / IMPORT LAYOUT — the whole configuration as one JSON file the user picks.
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) reloadScope.launch {
+            val json = prefs.exportJson()
+            val ok = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } }.isSuccess }
+            android.widget.Toast.makeText(context, if (ok) "LAYOUT EXPORTED" else "EXPORT FAILED", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) reloadScope.launch {
+            val json = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }.getOrNull() }
+            val ok = json != null && prefs.importJson(json)
+            android.widget.Toast.makeText(context, if (ok) "LAYOUT IMPORTED" else "NOT A LAUN LAYOUT FILE", android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     // Off by default — the whole look is built around pure black, so showing the system
@@ -345,15 +372,17 @@ fun LauncherScreen(
     // before the user's real `true` arrived. The wallpaper then loaded... already black. Waiting
     // for the real value is the only thing that makes "show Android wallpaper" survive a restart.
     val loadedShowWallpaper = settingsState?.showWallpaper
-    LaunchedEffect(loadedShowWallpaper) {
+    val loadedOledBlack = settingsState?.let { it.backgroundAnimation == com.eversorhn.laun.data.OLED_BLACK_INDEX }
+    LaunchedEffect(loadedShowWallpaper, loadedOledBlack) {
         if (loadedShowWallpaper == null) return@LaunchedEffect
         if (!loadedShowWallpaper) {
             wallpaperBitmap = null
-            // No real wallpaper shown in-app — force the actual system wallpaper black too, so
-            // a task-switch or recents transition never flashes the phone's real wallpaper
-            // underneath. Best-effort and one-way: turning showWallpaper back on stops touching
-            // it further, but doesn't restore whatever wallpaper was here before.
-            setSystemWallpaperBlack(context)
+            // Only when OLED BLACK is explicitly picked. This used to run on every cold start
+            // whenever the real wallpaper wasn't shown in-app — silently and irreversibly
+            // replacing the user's system AND lock-screen wallpaper the moment the app was
+            // first opened, and rewriting it (plus a WALLPAPER_CHANGED broadcast to every app)
+            // on every process start after that.
+            if (loadedOledBlack == true) setSystemWallpaperBlack(context)
         } else if (wallpaperPermissions.all {
                 androidx.core.content.ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
             }
@@ -363,10 +392,14 @@ fun LauncherScreen(
             wallpaperPermissionLauncher.launch(wallpaperPermissions)
         }
     }
+    // Read through an updated-state holder: the receiver below is registered once, and reading
+    // `settings` directly captured the very first composition's value (the not-yet-loaded
+    // default, showWallpaper = false) forever — a changed system wallpaper was never reloaded.
+    val showWallpaperNow by rememberUpdatedState(settings.showWallpaper)
     DisposableEffect(Unit) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context, intent: Intent) {
-                if (settings.showWallpaper) {
+                if (showWallpaperNow) {
                     reloadScope.launch { wallpaperBitmap = loadWallpaperBitmap(context) }
                 }
             }
@@ -378,36 +411,22 @@ fun LauncherScreen(
         onDispose { context.unregisterReceiver(receiver) }
     }
 
-    val rootView = LocalView.current
+    // No system-gesture exclusion: excluding the whole screen made the back gesture work only in
+    // a middle band (Android honors at most 200dp of exclusion per edge) and swallowed it — into
+    // our own background tap, opening search — above and below. Back now works edge to edge;
+    // HexGrid ignores sideways swipes itself, so a back swipe can't trigger anything here.
+    // While the grid is open the background steps back so tiles stay the clear foreground.
+    val backgroundDim by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isOpen && settings.backgroundAnimation >= 0) 0.55f else 1f,
+        animationSpec = androidx.compose.animation.core.tween(350),
+        label = "backgroundDim"
+    )
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(LaunColors.bg)
-            // Confirmed via logcat on-device: without this, the system's own gesture-nav monitor
-            // (edge-swipe-back, swipe-up-home) can steal an in-progress touch away from this
-            // screen mid-gesture — InputDispatcher logs it outright as "[Gesture Monitor] swipe-up
-            // is stealing input gesture ... from [.../MainActivity]". A launcher's whole screen is
-            // its own full-surface gesture area — there's no "content underneath" a system
-            // back/home gesture should ever be revealing here — so the entire screen opts out of
-            // being intercepted that way, and OUR OWN swipe/press handling always gets the whole
-            // gesture uninterrupted, edge to edge. Compose has no modifier for this (there is no
-            // Modifier.systemGestureExclusion — only the plain View property, added in API 29),
-            // so it's set imperatively on the root View once we know our on-screen bounds.
-            .onGloballyPositioned { coordinates ->
-                if (android.os.Build.VERSION.SDK_INT >= 29) {
-                    val bounds = coordinates.boundsInWindow()
-                    rootView.systemGestureExclusionRects = listOf(
-                        android.graphics.Rect(
-                            bounds.left.toInt(),
-                            bounds.top.toInt(),
-                            bounds.right.toInt(),
-                            bounds.bottom.toInt()
-                        )
-                    )
-                }
-            }
     ) {
-        val backgroundOpacityFraction = liveBackgroundOpacity / 100f
+        val backgroundOpacityFraction = liveBackgroundOpacity / 100f * backgroundDim
         if (settings.backgroundAnimation >= 0) {
             val wallpaperTint = settings.backgroundColor
                 ?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() }
@@ -443,7 +462,8 @@ fun LauncherScreen(
         // then means that gap is just blank background, not a wrong grid correcting itself.
         if (appsLoaded) {
         HexGrid(
-            slots = slots,
+            slotContents = slotContents,
+            count = liveHexCount,
             hexSizeDp = liveHexSizeDp,
             tileColors = settings.tileColors,
             showIcons = settings.showAppIcons,
@@ -454,12 +474,13 @@ fun LauncherScreen(
             freePositionMode = settings.freePositionMode,
             snapMode = settings.snapMode,
             freeTilePlacement = settings.freeTilePlacement,
-            extraOccupiedSlots = pinnedSlots,
-            onVisibleExtraIndicesChange = { visiblePinnedIndices = it },
+            onVisibleSlotsChange = { main, rendered -> mainSlotIndices = main; renderedSlotIndices = rendered },
+            layoutLocked = settings.layoutLocked,
+            folderNames = settings.folderNames,
             freeformPositions = freeformPositions,
             onFreeformPositionChange = { index, pos -> scope.launch { prefs.setFreeformPosition(index, pos.x, pos.y) } },
-            colorMenuAutoOpenSeconds = liveColorMenuAutoOpenSeconds,
-            mainMenuAutoOpenSeconds = liveMainMenuAutoOpenSeconds,
+            colorMenuDelayMs = liveColorMenuDelayMs,
+            mainMenuDelayMs = liveMainMenuDelayMs,
             tileSizeOverrides = liveTileSizeOverrides,
             tileSpacingDp = liveTileSpacingDp,
             marginTopDp = liveMarginTopDp,
@@ -473,7 +494,8 @@ fun LauncherScreen(
                 colorPickerApps = apps
                 colorPickerAnchor = pos
             },
-            onLongPressBackground = { showSettings = true },
+            // Settings opens over the live grid, so every change is visible as it happens.
+            onLongPressBackground = { showSettings = true; manualOpen = true },
             onSwipeUpBackground = { showAppSearch = true },
             onTapEmptySlot = { slotIndex -> appPickerSlot = slotIndex },
             onLaunch = { app ->
@@ -485,17 +507,12 @@ fun LauncherScreen(
             },
             onOpenFolder = { slotIndex, _ -> folderSlot = slotIndex },
             onReorderSlots = { from, to ->
-                val fromApps = settings.slotApps[from] ?: emptyList()
-                val toApps = settings.slotApps[to] ?: emptyList()
                 // `to` is normally within the current COUNT-sized visible grid — a plain swap.
                 // With free tile placement on, HexGrid can also offer a cell beyond COUNT as a
-                // target; landing on an empty one there just pins the tile (toApps is empty, so
+                // target; landing on an empty one there just pins the tile (an empty cell, so
                 // this is still the same two-way swap, just with nothing on the other side).
                 // COUNT itself never changes as a side effect of dragging either way.
-                scope.launch {
-                    prefs.setSlotApps(from, toApps)
-                    prefs.setSlotApps(to, fromApps)
-                }
+                scope.launch { prefs.swapSlots(from, to) }
             },
             onShrinkToFitChange = { didShrinkToFit = it },
             modifier = Modifier
@@ -512,12 +529,28 @@ fun LauncherScreen(
         )
         }
 
+        // A brand-new home screen is pure black with nothing on it — without this, nothing tells
+        // a new user that a tap opens the grid. Shown only while no tile has an app yet.
+        if (appsLoaded && !isOpen && slotContents.isEmpty()) {
+            androidx.compose.material3.Text(
+                text = "TAP · OPEN GRID\nSWIPE UP · SEARCH APPS\nHOLD · SETTINGS",
+                color = LaunColors.dim,
+                fontFamily = com.eversorhn.laun.ui.theme.MonoFontFamily,
+                fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp),
+                letterSpacing = androidx.compose.ui.unit.TextUnit(1.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                lineHeight = androidx.compose.ui.unit.TextUnit(22f, androidx.compose.ui.unit.TextUnitType.Sp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+
         if (settings.hudVisible) {
             StatusBar(
                 isOpen = isOpen,
                 showStatus = settings.hudShowStatus,
                 showClock = settings.hudShowClock,
                 showClockMillis = settings.hudShowClockMillis,
+                showDate = settings.hudShowDate,
                 showBattery = settings.hudShowBattery,
                 showBatteryPercent = settings.hudShowBatteryPercent,
                 showSignal = settings.hudShowSignal,
@@ -568,11 +601,29 @@ fun LauncherScreen(
                 appPickerSlot = slot
                 colorPickerSlot = null
             },
+            onRename = {
+                renameRequest = slot to slotApps
+                colorPickerSlot = null
+            },
             onClearTile = {
                 scope.launch { prefs.setSlotApps(slot, emptyList()) }
                 colorPickerSlot = null
             },
             onDismiss = { colorPickerSlot = null }
+        )
+    }
+
+    renameRequest?.let { (slot, slotApps) ->
+        val single = slotApps.singleOrNull()
+        RenameDialog(
+            title = if (single != null) "RENAME TILE" else "NAME FOLDER",
+            initial = single?.label ?: settings.folderNames[slot].orEmpty(),
+            immersiveEnabled = settings.immersiveEnabled,
+            onSave = { name ->
+                scope.launch { if (single != null) prefs.setCustomAppName(single.packageName, name) else prefs.setFolderName(slot, name) }
+                renameRequest = null
+            },
+            onDismiss = { renameRequest = null }
         )
     }
 
@@ -594,19 +645,15 @@ fun LauncherScreen(
     }
 
     appPickerSlot?.let { slot ->
-        // The pool excludes apps assigned to OTHER *visible* slots, but keeps this slot's own apps
-        // in so they show up pre-checked (and can be unchecked) instead of vanishing from the list.
-        // A slot beyond COUNT only counts as "visible" while HexGrid is actually still rendering
-        // it there (see visiblePinnedIndices) — an app pinned at an index the current SIZE/COUNT/
-        // spacing/margins no longer have room for is free to pick again here, picking it moves it
-        // into this slot (setSlotApps strips it out of its old one) rather than leaving it stuck
-        // excluded forever with nothing showing it.
-        val assignedElsewhere = remember(settings.slotApps, slot, liveHexCount, visiblePinnedIndices) {
+        // The pool excludes apps assigned to OTHER slots that are actually on screen, but keeps this
+        // slot's own apps (pre-checked). An app in a slot that doesn't currently fit has no visible
+        // tile, so it stays pickable — picking it moves it here (setSlotApps strips the old slot).
+        val assignedElsewhere = remember(settings.slotApps, slot, renderedSlotIndices) {
             settings.slotApps
-                .filterKeys { it != slot && (it < liveHexCount || it in visiblePinnedIndices) }
+                .filterKeys { it != slot && (renderedSlotIndices?.contains(it) ?: true) }
                 .values.flatten().toSet()
         }
-        val pickerPool = remember(apps, assignedElsewhere) { apps.filterNot { it.packageName in assignedElsewhere } }
+        val pickerPool = remember(apps, assignedElsewhere) { apps.filterNot { it.packageName in assignedElsewhere || it.packageName == context.packageName } }
         val currentSelection = remember(settings.slotApps, slot) { (settings.slotApps[slot] ?: emptyList()).toSet() }
         AppPickerSheet(
             apps = pickerPool,
@@ -616,7 +663,6 @@ fun LauncherScreen(
                 scope.launch { prefs.setSlotApps(slot, selected) }
                 appPickerSlot = null
             },
-            onRenameApp = { packageName, name -> scope.launch { prefs.setCustomAppName(packageName, name) } },
             onDismiss = { appPickerSlot = null }
         )
     }
@@ -656,26 +702,44 @@ fun LauncherScreen(
 
     folderSlot?.let { slot ->
         FolderSheet(
-            apps = slots.getOrNull(slot) ?: pinnedSlots[slot].orEmpty(),
+            apps = slotContents[slot].orEmpty(),
             immersiveEnabled = settings.immersiveEnabled,
+            name = settings.folderNames[slot],
             onLaunch = { app -> repository.launch(app) },
             onDismiss = { folderSlot = null }
         )
     }
 
+    // AUTO-FILL: every empty grid cell gets the next not-yet-placed app, alphabetically — one
+    // tap instead of three per tile. Hidden apps and LAUN itself are skipped.
+    fun fillEmptyTiles() {
+        val emptyCells = slotReadingOrder((mainSlotIndices ?: (0 until liveHexCount).toList()).filter { slotContents[it].isNullOrEmpty() })
+        val taken = settings.slotApps.values.flatten().toSet()
+        val free = apps.filter { it.packageName !in taken && it.packageName != context.packageName && it.packageName !in settings.hiddenApps }
+        scope.launch { prefs.fillSlots(emptyCells.zip(free).associate { (slot, app) -> slot to app.packageName }) }
+    }
+
     if (showSettings) {
+        val emptyMain = (mainSlotIndices ?: (0 until liveHexCount).toList()).filter { slotContents[it].isNullOrEmpty() }
         SettingsSheet(
             hexSizeDp = liveHexSizeDp,
             onHexSizeChange = setLiveHexSizeDp,
             hexCount = liveHexCount,
             onHexCountChange = setLiveHexCount,
             didShrinkToFit = didShrinkToFit,
-            freePositionMode = settings.freePositionMode,
-            onFreePositionModeChange = { scope.launch { prefs.setFreePositionMode(it) } },
-            snapMode = settings.snapMode,
-            onSnapModeChange = { scope.launch { prefs.setSnapMode(it) } },
-            freeTilePlacement = settings.freeTilePlacement,
-            onFreeTilePlacementChange = { scope.launch { prefs.setFreeTilePlacement(it) } },
+            placement = when {
+                settings.freePositionMode -> 3
+                settings.freeTilePlacement -> 2
+                settings.snapMode -> 1
+                else -> 0
+            },
+            onPlacementChange = { p ->
+                scope.launch {
+                    prefs.setFreePositionMode(p == 3)
+                    prefs.setFreeTilePlacement(p == 2)
+                    prefs.setSnapMode(p == 1)
+                }
+            },
             tileSpacingDp = liveTileSpacingDp,
             onTileSpacingChange = setLiveTileSpacingDp,
             marginTopDp = liveMarginTopDp,
@@ -688,10 +752,14 @@ fun LauncherScreen(
             onMarginEndChange = setLiveMarginEndDp,
             hideEmptyTiles = settings.hideEmptyTiles,
             onHideEmptyTilesChange = { scope.launch { prefs.setHideEmptyTiles(it) } },
-            colorMenuAutoOpenSeconds = liveColorMenuAutoOpenSeconds,
-            onColorMenuAutoOpenSecondsChange = setLiveColorMenuAutoOpenSeconds,
-            mainMenuAutoOpenSeconds = liveMainMenuAutoOpenSeconds,
-            onMainMenuAutoOpenSecondsChange = setLiveMainMenuAutoOpenSeconds,
+            emptyTileCount = emptyMain.size,
+            onFillEmptyTiles = { fillEmptyTiles() },
+            layoutLocked = settings.layoutLocked,
+            onLayoutLockedChange = { scope.launch { prefs.setLayoutLocked(it) } },
+            colorMenuDelayMs = liveColorMenuDelayMs,
+            onColorMenuDelayMsChange = setLiveColorMenuDelayMs,
+            mainMenuDelayMs = liveMainMenuDelayMs,
+            onMainMenuDelayMsChange = setLiveMainMenuDelayMs,
             hudVisible = settings.hudVisible,
             onHudVisibleChange = { scope.launch { prefs.setHudVisible(it) } },
             hudShowStatus = settings.hudShowStatus,
@@ -700,6 +768,8 @@ fun LauncherScreen(
             onHudShowClockChange = { scope.launch { prefs.setHudShowClock(it) } },
             hudShowClockMillis = settings.hudShowClockMillis,
             onHudShowClockMillisChange = { scope.launch { prefs.setHudShowClockMillis(it) } },
+            hudShowDate = settings.hudShowDate,
+            onHudShowDateChange = { scope.launch { prefs.setHudShowDate(it) } },
             hudShowBattery = settings.hudShowBattery,
             onHudShowBatteryChange = { scope.launch { prefs.setHudShowBattery(it) } },
             hudShowBatteryPercent = settings.hudShowBatteryPercent,
@@ -723,6 +793,7 @@ fun LauncherScreen(
             onShowAppIconsChange = { scope.launch { prefs.setShowAppIcons(it) } },
             iconSizePercent = liveIconSizePercent,
             onIconSizePercentChange = setLiveIconSizePercent,
+            onIconPackClick = { showGlobalIconPack = true },
             revealAnimation = settings.revealAnimation,
             onRevealAnimationChange = { scope.launch { prefs.setRevealAnimation(it) } },
             animationSpeed = liveAnimationSpeed,
@@ -739,16 +810,38 @@ fun LauncherScreen(
             onBackgroundEffectSizeChange = setLiveBackgroundEffectSize,
             backgroundColor = settings.backgroundColor,
             onBackgroundColorChange = { scope.launch { prefs.setBackgroundColor(it) } },
+            onPreset = { preset -> scope.launch { prefs.applyPreset(preset) } },
+            advanced = settings.advancedSettings,
+            onAdvancedChange = { scope.launch { prefs.setAdvancedSettings(it) } },
             slots = slots,
             tileColors = settings.tileColors,
             wallpaperBitmap = wallpaperBitmap,
             onSetSystemWallpaperBlack = { scope.launch { setSystemWallpaperBlack(context) } },
             hiddenAppCount = hiddenAppList.size,
             onHiddenAppsClick = { showHiddenApps = true },
+            isDefaultLauncher = isDefaultLauncher(context),
+            onSetDefaultLauncher = { requestDefaultLauncher(context) },
+            onExport = { exportLauncher.launch("laun-layout.json") },
+            onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
             onFaqClick = { showFaq = true },
             onAboutClick = { showAbout = true },
             onResetClick = { scope.launch { prefs.resetSettings() } },
             onDismiss = { showSettings = false }
+        )
+    }
+
+    if (showGlobalIconPack) {
+        GlobalIconPackDialog(
+            immersiveEnabled = settings.immersiveEnabled,
+            onPick = { packPkg ->
+                showGlobalIconPack = false
+                scope.launch {
+                    val matches = if (packPkg == null) emptyMap() else iconPackRepository.loadAppFilterMap(packPkg)
+                    prefs.applyIconPackToAll(packPkg, matches.filterKeys { pkg -> apps.any { it.packageName == pkg } })
+                    if (packPkg != null) prefs.setShowAppIcons(true)
+                }
+            },
+            onDismiss = { showGlobalIconPack = false }
         )
     }
 
@@ -782,9 +875,7 @@ fun LauncherScreen(
     }
 
     if (showGestureHint) {
-        GestureHintSheet(
-            immersiveEnabled = settings.immersiveEnabled,
-            onDismiss = {
+        val dismissGestureHint: () -> Unit = {
                 showGestureHint = false
                 scope.launch { prefs.setHasShownGestureHint(true) }
                 // Same fresh-install chaining as hint 1 -> hint 2 above, one step further.
@@ -795,6 +886,10 @@ fun LauncherScreen(
                     scope.launch { prefs.setHasShownBatteryHint(true) }
                 }
             }
+        GestureHintSheet(
+            immersiveEnabled = settings.immersiveEnabled,
+            onFillGrid = if (slotContents.isEmpty()) ({ fillEmptyTiles(); dismissGestureHint() }) else null,
+            onDismiss = dismissGestureHint
         )
     }
 

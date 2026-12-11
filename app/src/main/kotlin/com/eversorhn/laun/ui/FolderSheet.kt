@@ -27,6 +27,7 @@ import com.eversorhn.laun.ui.theme.MonoFontFamily
 fun FolderSheet(
     apps: List<AppInfo>,
     immersiveEnabled: Boolean,
+    name: String? = null,
     onLaunch: (AppInfo) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -42,7 +43,7 @@ fun FolderSheet(
                 .padding(vertical = 16.dp)
         ) {
             Text(
-                text = "FOLDER (${apps.size})",
+                text = (name ?: "FOLDER") + " (${apps.size})",
                 color = LaunColors.dim,
                 fontFamily = MonoFontFamily,
                 fontSize = 10.sp,

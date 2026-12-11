@@ -49,3 +49,14 @@ fun LauncherTheme(content: @Composable () -> Unit) {
     )
     MaterialTheme(colorScheme = colorScheme, content = content)
 }
+
+/**
+ * [value] sp, but growing with the system font size by at most 15%. Tile labels and the HUD live
+ * in fixed-size shapes (a hex, a 20dp bar) — at 150%+ system font they broke mid-word and got
+ * clipped. Sheets and dialogs keep full scaling.
+ */
+@androidx.compose.runtime.Composable
+fun cappedSp(value: Float): androidx.compose.ui.unit.TextUnit {
+    val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    return androidx.compose.ui.unit.TextUnit(value * (minOf(fs, 1.15f) / fs), androidx.compose.ui.unit.TextUnitType.Sp)
+}

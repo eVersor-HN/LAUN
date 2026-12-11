@@ -51,6 +51,7 @@ fun ColorPickerSheet(
     onChooseIcon: () -> Unit,
     onResetIcon: () -> Unit,
     onEditApps: () -> Unit,
+    onRename: () -> Unit,
     onClearTile: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -126,7 +127,7 @@ fun ColorPickerSheet(
             }
             CorpoSlider(
                 value = sizePercent.toFloat(),
-                onValueChange = { onSizeChange(it.toInt()) },
+                onValueChange = { onSizeChange(kotlin.math.round(it).toInt()) },
                 valueRange = 50f..200f,
                 modifier = Modifier.padding(top = 4.dp)
             )
@@ -147,6 +148,7 @@ fun ColorPickerSheet(
                     onDismiss()
                 })
             }
+            ActionRow(text = if (singleApp != null) "RENAME" else "RENAME FOLDER", onClick = onRename)
             ActionRow(text = "EDIT APPS", onClick = onEditApps)
             ActionRow(text = if (singleApp != null) "CLEAR TILE" else "CLEAR FOLDER", onClick = onClearTile)
         }

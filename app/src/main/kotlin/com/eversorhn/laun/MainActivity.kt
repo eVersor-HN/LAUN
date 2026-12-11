@@ -13,6 +13,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -35,10 +37,25 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Fully transparent system bars — without the explicit dark styles and the contrast flag
+        // off, some OEMs (seen on Nubia) paint a tinted scrim behind 3-button navigation.
+        enableEdgeToEdge(
+            statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Phones: portrait only. A tall honeycomb turned sideways leaves room for 3 rows, so every tile
+        // would shrink to a fraction of its size. Tablets (600dp+) keep free rotation.
+        if (resources.configuration.smallestScreenWidthDp < 600) {
+            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
 
         prefs = LauncherPrefs(applicationContext)
+        applyDebugExtras(intent)
 
         setContent {
             LauncherTheme {
@@ -62,7 +79,40 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        applyDebugExtras(intent)
         homeResetSignal++
+    }
+
+    /** Debug builds only: lets a device test switch backgrounds without tapping through Settings,
+     *  e.g. `adb shell am start -n com.eversorhn.laun/.MainActivity --ei debug_bg 3`. Inert in
+     *  release (not debuggable). */
+    private fun applyDebugExtras(intent: Intent?) {
+        if (intent == null || applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+        if (intent.getBooleanExtra("debug_block_wallpaper", false)) com.eversorhn.laun.ui.debugBlockSystemWallpaper = true
+        if (intent.getBooleanExtra("debug_sandbox", false)) { debugSandbox = true; com.eversorhn.laun.ui.debugBlockSystemWallpaper = true }
+        if (!intent.hasExtra("debug_bg")) return
+        val bg = intent.getIntExtra("debug_bg", -1)
+        lifecycleScope.launch {
+            prefs.setHasShownDefaultLauncherHint(true)
+            prefs.setHasShownGestureHint(true)
+            prefs.setHasShownBatteryHint(true)
+            prefs.setBackgroundAnimation(bg)
+        }
+    }
+
+    /** Debug stress tests: swallow every attempt to open another app or system screen, so random
+     *  taps can't launch apps, uninstall dialogs or settings pages on the test device. */
+    private var debugSandbox = false
+
+    override fun startActivity(intent: Intent?, options: Bundle?) {
+        if (debugSandbox && intent?.component?.packageName != packageName) return
+        super.startActivity(intent, options)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        if (debugSandbox) return
+        super.startActivityForResult(intent, requestCode, options)
     }
 
     /** Hides/shows the Android system status + navigation bars — separate from LAUNCHER's own HUD. */

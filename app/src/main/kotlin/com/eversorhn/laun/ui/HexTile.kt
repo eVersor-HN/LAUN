@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import com.eversorhn.laun.ui.theme.LaunColors
 import com.eversorhn.laun.ui.theme.HeadFontFamily
 import com.eversorhn.laun.ui.theme.MonoFontFamily
+import com.eversorhn.laun.ui.theme.cappedSp
 import androidx.compose.ui.MotionDurationScale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -414,6 +415,7 @@ internal fun HexTile(
     isOpen: Boolean,
     isActive: Boolean,
     isDragging: Boolean = false,
+    folderName: String? = null,
     colorHex: String?,
     showIcon: Boolean,
     iconSizePercent: Int = 55,
@@ -593,16 +595,16 @@ internal fun HexTile(
                             text = app.label,
                             color = LaunColors.fg,
                             fontFamily = HeadFontFamily,
-                            fontSize = 10.5.sp * textScale,
+                            fontSize = cappedSp(10.5f) * textScale,
                             textAlign = TextAlign.Center,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         isFolder -> Text(
-                            text = tile.apps.first().label,
+                            text = folderName ?: tile.apps.first().label,
                             color = LaunColors.fg,
                             fontFamily = HeadFontFamily,
-                            fontSize = 10.5.sp * textScale,
+                            fontSize = cappedSp(10.5f) * textScale,
                             textAlign = TextAlign.Center,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -611,7 +613,7 @@ internal fun HexTile(
                             text = "+",
                             color = LaunColors.dim,
                             fontFamily = HeadFontFamily,
-                            fontSize = 15.sp * textScale
+                            fontSize = cappedSp(15f) * textScale
                         )
                     }
                 }
@@ -625,7 +627,7 @@ internal fun HexTile(
                     text = if (isFolder) "FOLDER" else hexTag(app!!.packageName),
                     color = LaunColors.dim,
                     fontFamily = MonoFontFamily,
-                    fontSize = 8.sp * textScale,
+                    fontSize = cappedSp(8f) * textScale,
                     letterSpacing = 0.8.sp,
                     maxLines = 1,
                     softWrap = false,

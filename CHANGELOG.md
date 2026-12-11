@@ -4,6 +4,57 @@ Built forward. Tracked clearly. Newest first.
 
 ---
 
+## 0.8.0 — 2026-12-11
+
+NEW
+
+- 9 new NEURO backgrounds, grouped right after NEURO LINKS: SYNAPSE BLOOM, GRID ROUTER, DEPTH
+  CORTEX, GLITCH NET, TRACE ROUTE, ICE BREAKER, PARALLAX DEPTH, PULSE SYNC, MINIMAL WIRE. NEURO
+  LINKS itself is now calm and HUD-like: reticle hubs with hex IDs, one slow cascade at a time,
+  a scan line that tags nodes. Prototypes: neurolinks-demo.html.
+- Every animated background rebuilt: sizes in dp (they were raw pixels and looked tiny on sharp
+  screens), time-based motion (same speed at 60 and 120 Hz), additive glow, depth layers and a
+  vignette. Frame rate capped near 60 fps on 120/144 Hz panels; the clock stops while LAUN is
+  not visible.
+- QUICK START: one tap fills the grid with your apps (alphabetical, reading order). Also in
+  Settings → GRID for empty tiles. A brand-new, empty home screen explains the gestures.
+- Assign an app with ONE tap; hold an app to build a folder. The keyboard only opens when you tap
+  the search field. Folders can be named, tiles renamed (tile menu → RENAME).
+- Search: Enter launches the top result; results ranked (name start, word start, anywhere, then
+  letters in order — "gml" finds Gmail).
+- Settings: LOOKS presets (MINIMAL / NEURO / DATA / RETRO), opens over the live grid, every ⤢
+  slider label opens a solo slider over the grid, ADVANCED switch hides fine controls (per-edge
+  margins, delays, milliseconds), one TILE PLACEMENT choice instead of three toggles, LOCK
+  LAYOUT, ICON PACK for all apps, EXPORT / IMPORT LAYOUT, SET AS DEFAULT LAUNCHER, DATE in the
+  status bar, tap the clock for alarms and the battery for battery settings.
+- Background picker in categories, see-through so the real background previews behind it. The
+  background dims while the grid is open.
+
+CHANGED
+
+- Tiles keep their place: every slot is a fixed cell of a hex lattice around the center, so
+  fullscreen on/off, margins, size or COUNT never move apps around. (One-time rearrangement of
+  existing layouts on update.) The grid shrinks so every tile with an app stays on screen.
+- Tile menu opens when you lift the finger after holding (a short vibration marks the hold);
+  moving instead drags the tile. The menu no longer pops up mid-drag.
+- Defaults fit a typical phone: 31 tiles at 84dp. Menu delays are 0.4–3 s (were 1–60 s).
+  ANIMATION SPEED is now SPEED (right = faster). Enlarged tiles draw above their neighbors.
+- Portrait-only on phones; tablets keep rotation. Tile and status-bar text grow at most 15% with
+  the system font size.
+
+FIXED
+
+- LAUN no longer overwrites your system and lock-screen wallpaper with black on first launch —
+  only when OLED BLACK is picked.
+- Back gesture works along the whole edge; a sideways swipe never opens search.
+- A tap in the gap between hexes hits the nearest tile instead of opening search.
+- Switches toggle from the whole row. Transparent system bars (no tinted nav bar).
+- Hidden empty tiles no longer make other tiles replay their reveal on every press.
+- Status bar: listeners leaked when the HUD was switched off.
+- A changed system wallpaper is reloaded again.
+- Dragging a tile is one atomic write (no flicker, no lost app on process death).
+- One app update no longer triggers three overlapping app-list reloads.
+
 ## 0.7.7 — 2026-09-13
 
 NEW

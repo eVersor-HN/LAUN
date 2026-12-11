@@ -38,15 +38,23 @@ fun OptionPickerSheet(
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit,
     immersiveEnabled: Boolean,
+    /** Optional group headers: (title, option-index range). */
+    sections: List<Pair<String, IntRange>>? = null,
+    /** Don't dim the screen behind — for pickers whose effect shows live behind the dialog. */
+    seeThrough: Boolean = false,
     preview: @Composable () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         HideSystemBarsWhileShown(immersiveEnabled)
+        if (seeThrough) {
+            val view = androidx.compose.ui.platform.LocalView.current
+            androidx.compose.runtime.SideEffect { (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.setDimAmount(0f) }
+        }
 
         Column(
             modifier = Modifier
                 .widthIn(max = 360.dp)
-                .heightIn(max = 620.dp)
+                .heightIn(max = if (seeThrough) 440.dp else 620.dp)
                 .background(LaunColors.bg2)
                 .border(1.dp, LaunColors.border)
                 .padding(20.dp)
@@ -77,7 +85,12 @@ fun OptionPickerSheet(
             preview()
 
             Column(modifier = Modifier.padding(top = 16.dp)) {
-                options.chunked(2).forEach { rowOptions ->
+                val groups = sections ?: listOf("" to options.indices)
+                groups.forEach { (header, range) ->
+                if (header.isNotEmpty()) {
+                    Text(header, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 9.sp, letterSpacing = 2.sp, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
+                }
+                options.slice(range).chunked(2).forEach { rowOptions ->
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -103,6 +116,7 @@ fun OptionPickerSheet(
                             androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
                         }
                     }
+                }
                 }
             }
         }
