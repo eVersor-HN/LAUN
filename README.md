@@ -1,4 +1,4 @@
-# LAUNCHER
+# Android Launcher
 
 Minimal by default. Instant when you need it.
 

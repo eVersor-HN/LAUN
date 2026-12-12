@@ -893,7 +893,7 @@ fun LauncherScreen(
     pendingImport?.let { json ->
         ConfirmDialog(
             title = "IMPORT LAYOUT",
-            text = "Replace your current home screen and all LAUNCHER settings with this layout file?",
+            text = "Replace your current home screen and all Android Launcher settings with this layout file?",
             confirmLabel = "IMPORT",
             immersiveEnabled = settings.immersiveEnabled,
             onConfirm = {
@@ -922,17 +922,17 @@ fun LauncherScreen(
         val (title, text, action) = when (which) {
             "lock" -> Triple(
                 "DOUBLE TAP TO LOCK",
-                "Android only lets a launcher lock the screen through an accessibility service. LAUNCHER's service does nothing but lock — it doesn't read your screen or collect anything.\n\nIn the next screen, open \"LAUNCHER · double tap to lock\" and switch it on.",
+                "Android only lets a launcher lock the screen through an accessibility service. Android Launcher's service does nothing but lock — it doesn't read your screen or collect anything.\n\nIn the next screen, open \"Android Launcher · double tap to lock\" and switch it on.",
                 android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS
             )
             "dots" -> Triple(
                 "NOTIFICATION DOTS",
-                "To show a dot on apps with notifications, LAUNCHER needs notification access. It only counts which apps have notifications — never their content — and nothing leaves your phone.",
+                "To show a dot on apps with notifications, Android Launcher needs notification access. It only counts which apps have notifications — never their content — and nothing leaves your phone.",
                 "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"
             )
             else -> Triple(
                 "FILL BY MOST USED",
-                "To fill your grid with the apps you use most, LAUNCHER needs usage access. It reads how long each app was open in the last 30 days, once, on this phone only.",
+                "To fill your grid with the apps you use most, Android Launcher needs usage access. It reads how long each app was open in the last 30 days, once, on this phone only.",
                 android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS
             )
         }
