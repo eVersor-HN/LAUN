@@ -2,6 +2,10 @@
 
 Minimal by default. Instant when you need it.
 
+**Download:** [latest APK (LAUN releases)](https://github.com/eVersor-HN/LAUN/releases/latest)
+— open the release, tap `LAUN-vX.Y.Z.apk`, install (allow "install unknown apps"
+for your browser), then pick LAUN as your home app.
+
 LAUNCHER is a monochrome, cyberpunk-corpo Android application launcher. The
 screen stays completely empty until you act. One tap expands a full-screen
 honeycomb of your installed apps, growing outward from the center as a
