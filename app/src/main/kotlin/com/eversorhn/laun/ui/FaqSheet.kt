@@ -33,7 +33,7 @@ private val FAQ_ENTRIES = listOf(
     FaqEntry("HOW DO I GIVE A TILE ITS OWN ICON?", "Long-press the tile, then CHOOSE ICON. Pick from LAUN's own 300-icon set (grouped by category, searchable) or from any icon pack you have installed. The chosen icon replaces the tile's name text; RESET ICON puts it back."),
     FaqEntry("HOW DO I HIDE AN APP FROM SEARCH?", "Long-press it in the search list and confirm. Restore hidden apps one by one under Settings → SYSTEM → HIDDEN APPS. Tiles already assigned to a hidden app keep working."),
     FaqEntry("HOW DO I RENAME AN APP?", "Long-press it in the app picker list."),
-    FaqEntry("HOW DO I SET ANDROID LAUNCHER AS MY DEFAULT HOME APP?", "Go to your phone's Settings → Apps → Default apps → Home app, and choose Android Launcher.")
+    FaqEntry("HOW DO I SET LAUNCHER AS MY DEFAULT HOME APP?", "Go to your phone's Settings → Apps → Default apps → Home app, and choose LAUNCHER.")
 )
 
 /** Minimal FAQ covering the app's gestures — everything else in the UI is discoverable on sight. */

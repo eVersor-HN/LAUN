@@ -46,7 +46,7 @@ fun DefaultLauncherHintSheet(immersiveEnabled: Boolean, onDismiss: () -> Unit) {
                 letterSpacing = 1.sp
             )
             Text(
-                text = "Set Android Launcher as default so your home screen looks the way you set it up.",
+                text = "Set LAUNCHER as default so your home screen looks the way you set it up.",
                 color = LaunColors.fg,
                 fontFamily = HeadFontFamily,
                 fontSize = 13.sp,
