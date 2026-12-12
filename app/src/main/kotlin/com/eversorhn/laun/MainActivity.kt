@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
     private fun applyDebugExtras(intent: Intent?) {
         if (intent == null || applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         if (intent.getBooleanExtra("debug_block_wallpaper", false)) com.eversorhn.laun.ui.debugBlockSystemWallpaper = true
-        if (intent.getBooleanExtra("debug_sandbox", false)) { debugSandbox = true; com.eversorhn.laun.ui.debugBlockSystemWallpaper = true }
+        if (intent.getBooleanExtra("debug_sandbox", false)) { debugSandbox = true; com.eversorhn.laun.ui.debugBlockSystemWallpaper = true; com.eversorhn.laun.data.debugBlockLaunches = true }
         if (!intent.hasExtra("debug_bg")) return
         val bg = intent.getIntExtra("debug_bg", -1)
         lifecycleScope.launch {

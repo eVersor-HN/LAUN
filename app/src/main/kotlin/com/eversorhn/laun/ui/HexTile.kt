@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -416,6 +417,8 @@ internal fun HexTile(
     isActive: Boolean,
     isDragging: Boolean = false,
     folderName: String? = null,
+    /** The app has notifications (NOTIFICATION DOTS). */
+    hasBadge: Boolean = false,
     colorHex: String?,
     showIcon: Boolean,
     iconSizePercent: Int = 55,
@@ -513,6 +516,8 @@ internal fun HexTile(
 
     Box(
         modifier = modifier.size(width = tile.widthDp, height = tile.heightDp).then(revealDrawModifier)
+            // A closed grid is invisible — keep its tiles out of TalkBack & co. too.
+            .then(if (isOpen) Modifier else Modifier.clearAndSetSemantics {})
     ) {
         Box(
             modifier = Modifier
@@ -651,6 +656,18 @@ internal fun HexTile(
         }
         }
 
+        // NOTIFICATION DOTS: a small dot near the tile's top, in the tile's own color, fading
+        // in with the tile.
+        if (hasBadge) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = tile.heightDp * 0.16f, start = tile.widthDp * 0.42f)
+                    .size(7.dp)
+                    .graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
+                    .background(tileColor ?: LaunColors.fg, CircleShape)
+            )
+        }
         if (revealAnimation == ANIM_DATA_PACKET_PING) {
             Box(
                 modifier = Modifier

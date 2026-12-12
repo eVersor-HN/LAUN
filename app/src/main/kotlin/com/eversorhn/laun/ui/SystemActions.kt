@@ -111,3 +111,46 @@ private fun DialogRow(text: String, dim: Boolean = false, onClick: () -> Unit) {
             .padding(12.dp)
     )
 }
+
+/** Pulls down the notification shade (swipe down on the home screen). Needs EXPAND_STATUS_BAR,
+ *  a normal permission granted at install. StatusBarManager.expandNotificationsPanel() isn't in
+ *  the public SDK but is the call every launcher uses; failure is silent. */
+@android.annotation.SuppressLint("WrongConstant", "PrivateApi")
+internal fun expandNotifications(context: Context) {
+    runCatching {
+        val sb = context.getSystemService("statusbar") ?: return
+        Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(sb)
+    }
+}
+
+/** Explains an opt-in permission before sending the user to Android's settings for it. */
+@Composable
+internal fun PermissionDialog(title: String, text: String, immersiveEnabled: Boolean, onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        HideSystemBarsWhileShown(immersiveEnabled)
+        Column(
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .background(LaunColors.bg2)
+                .border(1.dp, LaunColors.border)
+                .padding(20.dp)
+        ) {
+            Text(title, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp)
+            Text(
+                text,
+                color = LaunColors.fg,
+                fontFamily = com.eversorhn.laun.ui.theme.HeadFontFamily,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 10.dp, bottom = 10.dp)
+            )
+            DialogRow("OPEN SETTINGS") { onOpenSettings(); onDismiss() }
+            DialogRow("NOT NOW", dim = true, onClick = onDismiss)
+        }
+    }
+}
+
+/** Opens one of Android's settings pages; falls back to the main settings screen. */
+internal fun openSettingsPage(context: Context, action: String) {
+    runCatching { context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+}

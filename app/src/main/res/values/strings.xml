@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">LAUNCHER</string>
+    <string name="lock_service_description">Lets LAUNCHER lock the screen when you double-tap an empty spot on the home screen. LAUNCHER does not read your screen or collect any data through this service.</string>
+    <string name="lock_service_label">LAUNCHER · double tap to lock</string>
+    <string name="badge_service_label">LAUNCHER · notification dots</string>
 </resources>

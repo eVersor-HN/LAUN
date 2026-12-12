@@ -163,26 +163,44 @@ fun LauncherScreen(
     // could overwrite a newer one. Now a new event cancels the pending reload and waits briefly
     // for the burst to settle, so a burst costs one reload and the result is always the latest.
     var reloadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    DisposableEffect(Unit) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context, intent: Intent) {
-                reloadJob?.cancel()
-                reloadJob = reloadScope.launch {
-                    kotlinx.coroutines.delay(400)
-                    rawApps = repository.loadApps()
-                }
-            }
+    fun scheduleReload() {
+        reloadJob?.cancel()
+        reloadJob = reloadScope.launch {
+            kotlinx.coroutines.delay(400)
+            rawApps = repository.loadApps()
         }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_PACKAGE_ADDED)
-            addAction(Intent.ACTION_PACKAGE_REMOVED)
-            addAction(Intent.ACTION_PACKAGE_REPLACED)
-            addDataScheme("package")
+    }
+    DisposableEffect(Unit) {
+        // LauncherApps' callback covers installs/updates/removals in every profile.
+        val launcherApps = context.getSystemService(android.content.pm.LauncherApps::class.java)
+        val callback = object : android.content.pm.LauncherApps.Callback() {
+            override fun onPackageRemoved(packageName: String?, user: android.os.UserHandle?) = scheduleReload()
+            override fun onPackageAdded(packageName: String?, user: android.os.UserHandle?) = scheduleReload()
+            override fun onPackageChanged(packageName: String?, user: android.os.UserHandle?) = scheduleReload()
+            override fun onPackagesAvailable(packageNames: Array<out String>?, user: android.os.UserHandle?, replacing: Boolean) = scheduleReload()
+            override fun onPackagesUnavailable(packageNames: Array<out String>?, user: android.os.UserHandle?, replacing: Boolean) = scheduleReload()
+        }
+        launcherApps.registerCallback(callback, android.os.Handler(android.os.Looper.getMainLooper()))
+        // A work profile being paused/resumed or Private Space being locked/unlocked shows or
+        // hides a whole set of apps at once.
+        val profileReceiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent) = scheduleReload()
+        }
+        val profileFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)
+            addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
+            addAction(Intent.ACTION_MANAGED_PROFILE_ADDED)
+            addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED)
+            addAction("android.intent.action.PROFILE_AVAILABLE")
+            addAction("android.intent.action.PROFILE_UNAVAILABLE")
         }
         androidx.core.content.ContextCompat.registerReceiver(
-            context, receiver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            context, profileReceiver, profileFilter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
         )
-        onDispose { context.unregisterReceiver(receiver) }
+        onDispose {
+            launcherApps.unregisterCallback(callback)
+            context.unregisterReceiver(profileReceiver)
+        }
     }
 
     // manualOpen tracks the ordinary tap-to-reveal/tap-to-close state; isOpen additionally forces
@@ -202,6 +220,12 @@ fun LauncherScreen(
     var appPickerSlot by remember { mutableStateOf<Int?>(null) }
     var renameRequest by remember { mutableStateOf<Pair<Int, List<AppInfo>>?>(null) }
     var showGlobalIconPack by remember { mutableStateOf(false) }
+    var permissionPrompt by remember { mutableStateOf<String?>(null) }
+    // NOTIFICATION DOTS: tile keys of apps (own profile) that currently have notifications.
+    val badgeCounts by com.eversorhn.laun.data.Badges.state.collectAsState()
+    val badgedKeys = remember(badgeCounts, rawApps, settings.notificationDots) {
+        if (!settings.notificationDots) emptySet() else rawApps.filter { it.user == null && (badgeCounts[it.realPackage] ?: 0) > 0 }.map { it.packageName }.toSet()
+    }
     var showAppSearch by remember { mutableStateOf(false) }
     var folderSlot by remember { mutableStateOf<Int?>(null) }
     var showHiddenApps by remember { mutableStateOf(false) }
@@ -497,6 +521,10 @@ fun LauncherScreen(
             // Settings opens over the live grid, so every change is visible as it happens.
             onLongPressBackground = { showSettings = true; manualOpen = true },
             onSwipeUpBackground = { showAppSearch = true },
+            onSwipeDownBackground = { expandNotifications(context) },
+            doubleTapEnabled = settings.doubleTapLock,
+            onDoubleTapBackground = { if (!com.eversorhn.laun.data.LockScreenService.lock()) permissionPrompt = "lock" },
+            badgedKeys = badgedKeys,
             onTapEmptySlot = { slotIndex -> appPickerSlot = slotIndex },
             onLaunch = { app ->
                 // Collapse before leaving, not after coming back — otherwise returning via the
@@ -605,6 +633,9 @@ fun LauncherScreen(
                 renameRequest = slot to slotApps
                 colorPickerSlot = null
             },
+            shortcuts = remember(slotApps) { slotApps.singleOrNull()?.let { repository.shortcuts(it) }.orEmpty() },
+            onShortcut = { sc -> manualOpen = false; repository.startShortcut(sc) },
+            onAppInfo = { slotApps.singleOrNull()?.let { repository.openAppInfo(it) } },
             onClearTile = {
                 scope.launch { prefs.setSlotApps(slot, emptyList()) }
                 colorPickerSlot = null
@@ -712,10 +743,15 @@ fun LauncherScreen(
 
     // AUTO-FILL: every empty grid cell gets the next not-yet-placed app, alphabetically — one
     // tap instead of three per tile. Hidden apps and LAUN itself are skipped.
-    fun fillEmptyTiles() {
+    fun fillEmptyTiles(byUsage: Boolean = false) {
         val emptyCells = slotReadingOrder((mainSlotIndices ?: (0 until liveHexCount).toList()).filter { slotContents[it].isNullOrEmpty() })
         val taken = settings.slotApps.values.flatten().toSet()
-        val free = apps.filter { it.packageName !in taken && it.packageName != context.packageName && it.packageName !in settings.hiddenApps }
+        val candidates = apps.filter { it.packageName !in taken && it.realPackage != context.packageName && it.packageName !in settings.hiddenApps }
+        // FILL BY MOST USED: most foreground time first (last 30 days), the rest alphabetically after.
+        val free = if (byUsage) {
+            val usage = com.eversorhn.laun.data.AppUsage.foregroundTime(context)
+            candidates.sortedByDescending { if (it.user == null) usage[it.realPackage] ?: 0L else 0L }
+        } else candidates
         scope.launch { prefs.fillSlots(emptyCells.zip(free).associate { (slot, app) -> slot to app.packageName }) }
     }
 
@@ -813,6 +849,19 @@ fun LauncherScreen(
             onPreset = { preset -> scope.launch { prefs.applyPreset(preset) } },
             advanced = settings.advancedSettings,
             onAdvancedChange = { scope.launch { prefs.setAdvancedSettings(it) } },
+            doubleTapLock = settings.doubleTapLock,
+            onDoubleTapLockChange = { on ->
+                scope.launch { prefs.setDoubleTapLock(on) }
+                if (on && !com.eversorhn.laun.data.LockScreenService.isEnabled(context)) permissionPrompt = "lock"
+            },
+            notificationDots = settings.notificationDots,
+            onNotificationDotsChange = { on ->
+                scope.launch { prefs.setNotificationDots(on) }
+                if (on && !com.eversorhn.laun.data.BadgeListenerService.isEnabled(context)) permissionPrompt = "dots"
+            },
+            onFillByUsage = {
+                if (com.eversorhn.laun.data.AppUsage.hasAccess(context)) fillEmptyTiles(byUsage = true) else permissionPrompt = "usage"
+            },
             slots = slots,
             tileColors = settings.tileColors,
             wallpaperBitmap = wallpaperBitmap,
@@ -830,6 +879,33 @@ fun LauncherScreen(
         )
     }
 
+    permissionPrompt?.let { which ->
+        val (title, text, action) = when (which) {
+            "lock" -> Triple(
+                "DOUBLE TAP TO LOCK",
+                "Android only lets a launcher lock the screen through an accessibility service. LAUNCHER's service does nothing but lock — it doesn't read your screen or collect anything.\n\nIn the next screen, open \"LAUNCHER · double tap to lock\" and switch it on.",
+                android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS
+            )
+            "dots" -> Triple(
+                "NOTIFICATION DOTS",
+                "To show a dot on apps with notifications, LAUNCHER needs notification access. It only counts which apps have notifications — never their content — and nothing leaves your phone.",
+                "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"
+            )
+            else -> Triple(
+                "FILL BY MOST USED",
+                "To fill your grid with the apps you use most, LAUNCHER needs usage access. It reads how long each app was open in the last 30 days, once, on this phone only.",
+                android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS
+            )
+        }
+        PermissionDialog(
+            title = title,
+            text = text,
+            immersiveEnabled = settings.immersiveEnabled,
+            onOpenSettings = { openSettingsPage(context, action) },
+            onDismiss = { permissionPrompt = null }
+        )
+    }
+
     if (showGlobalIconPack) {
         GlobalIconPackDialog(
             immersiveEnabled = settings.immersiveEnabled,
@@ -837,7 +913,7 @@ fun LauncherScreen(
                 showGlobalIconPack = false
                 scope.launch {
                     val matches = if (packPkg == null) emptyMap() else iconPackRepository.loadAppFilterMap(packPkg)
-                    prefs.applyIconPackToAll(packPkg, matches.filterKeys { pkg -> apps.any { it.packageName == pkg } })
+                    prefs.applyIconPackToAll(packPkg, apps.mapNotNull { app -> matches[app.realPackage]?.let { app.packageName to it } }.toMap())
                     if (packPkg != null) prefs.setShowAppIcons(true)
                 }
             },
