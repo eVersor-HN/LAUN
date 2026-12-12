@@ -14,8 +14,8 @@ android {
         applicationId = "com.eversorhn.laun"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.8.2"
+        versionCode = 17
+        versionName = "0.8.3"
     }
 
     // Release signing: reads ../keys/keystore.properties (outside the repo — never commit keys).

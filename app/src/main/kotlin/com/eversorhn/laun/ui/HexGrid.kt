@@ -88,6 +88,9 @@ private const val TOP_DEAD_ZONE_DP = 24f
 private const val DRAG_SLOP_DP = 12f
 /** Hold this long before a press can become a drag (and before the long-press timers start). */
 private const val LONG_PRESS_ARM_MS = 400L
+/** After a tile is "picked up" (vibration), holding still this much longer opens its menu by
+ *  itself. Moving within this window starts a drag instead, so slow drags are never cut off. */
+private const val TILE_MENU_AUTO_MS = 350L
 /** How far a background press has to travel straight up before release counts as "swipe up to
  *  search" instead of a tap/long-press — deliberately more than a flick so it can't be triggered
  *  by accident while just opening the grid. */
@@ -492,9 +495,11 @@ fun HexGrid(
         // the menu on its own instead of waiting for the finger to lift.
         // Background: hold → Settings opens by itself (nothing else a background press can become).
         // Tile: hold → a short vibration marks it "picked up"; from there, MOVING drags the tile
-        // and LIFTING opens its menu (see the release branch below). The menu used to pop open
-        // by itself while still held, which cut a slow drag off mid-gesture and left the menu
-        // sitting over the tile being dragged.
+        // and LIFTING opens its menu (see the release branch below). Holding STILL for a further
+        // TILE_MENU_AUTO_MS opens the menu by itself, like the background menu — without that,
+        // a long hold showed nothing until release, which felt broken. An earlier auto-open cut
+        // slow drags off mid-gesture; this one only fires if the finger hasn't moved past drag
+        // slop and no drag has started, and once it fired the tile can't be picked up anymore.
         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
         LaunchedEffect(activeSlot, pressActive) {
             if (pressActive) {
@@ -509,6 +514,19 @@ fun HexGrid(
                     if (pressActive && maxUpDist <= swipeUpPx && activeSlot != null) {
                         longPressArmed = true
                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        delay(TILE_MENU_AUTO_MS)
+                        val slot = activeSlot
+                        val slopPx = with(density) { DRAG_SLOP_DP.dp.toPx() }
+                        val moved = hypot(lastPointerPos.x - downPos.x, lastPointerPos.y - downPos.y)
+                        if (pressActive && !isDragging && !longPressSlotFired && slot != null &&
+                            moved <= slopPx && maxUpDist <= swipeUpPx
+                        ) {
+                            val slotApps = tiles.firstOrNull { it.index == slot }?.apps.orEmpty()
+                            if (slotApps.isNotEmpty()) {
+                                longPressSlotFired = true
+                                onLongPressSlot(slotApps, slot, lastPointerPos)
+                            }
+                        }
                     }
                 }
             }
@@ -652,7 +670,7 @@ fun HexGrid(
                                     // already turned into a clear swipe (armed by an unusually slow
                                     // flick) can't still be picked up as a tile drag once it crosses
                                     // the ordinary drag slop.
-                                    if (longPressArmed && movedPx > dragSlopPx && activeSlot != null && !layoutLocked &&
+                                    if (longPressArmed && !longPressSlotFired && movedPx > dragSlopPx && activeSlot != null && !layoutLocked &&
                                         maxUpDist <= swipeUpThresholdPx && maxSideDist <= swipeSideThresholdPx
                                     ) {
                                         // Held still long enough, then dragged — pick up the tile

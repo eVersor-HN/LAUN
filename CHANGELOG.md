@@ -4,6 +4,14 @@ Built forward. Tracked clearly. Newest first.
 
 ---
 
+## 0.8.3 — 2026-12-12
+
+CHANGED
+
+- Tile menu opens by itself: long-press a tile, feel the vibration, keep holding still a moment
+  longer and its menu pops up — no need to lift first. Moving after the vibration still drags the
+  tile, and lifting early still opens the menu as before.
+
 ## 0.8.2 — 2026-12-12
 
 NEW
