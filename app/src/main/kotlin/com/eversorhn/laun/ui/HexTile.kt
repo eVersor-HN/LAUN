@@ -3,6 +3,7 @@ package com.eversorhn.laun.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -419,6 +420,9 @@ internal fun HexTile(
     folderName: String? = null,
     /** The app has notifications (NOTIFICATION DOTS). */
     hasBadge: Boolean = false,
+    /** Index into TILE_EFFECTS (0 = none) and its color (null = tile color). */
+    effect: Int = 0,
+    effectColor: Color? = null,
     colorHex: String?,
     showIcon: Boolean,
     iconSizePercent: Int = 55,
@@ -505,6 +509,23 @@ internal fun HexTile(
     // overlays sit on top of the already-transformed tile and aren't themselves faded/scaled by
     // the layer — a wireframe outline must stay crisp while the face underneath fades in.
     val drawCache = remember { RevealDrawCache() }
+    // TILE EFFECT (per app, tile menu → EFFECT): an idle animation drawn over the tile while the
+    // grid is open. The clock only exists for tiles that have an effect and only while open, so
+    // effect-free tiles cost nothing.
+    val effectModifier = if (effect > 0 && isOpen) {
+        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "tileEffect")
+        val phase = transition.animateFloat(
+            initialValue = 0f, targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(tween(4800, easing = LinearEasing)),
+            label = "tileEffectPhase"
+        )
+        val effectCache = remember { RevealDrawCache() }
+        val color = effectColor ?: tileColor ?: LaunColors.fg
+        Modifier.drawWithContent {
+            drawContent()
+            drawTileEffect(effect, phase.value, color, progress.value.coerceIn(0f, 1f), effectCache, tile.index)
+        }
+    } else Modifier
     val revealDrawModifier = if (revealAnimation in DRAW_PHASE_REVEALS) {
         Modifier.drawWithContent {
             val t = progress.value.coerceIn(0f, 1f)
@@ -518,6 +539,7 @@ internal fun HexTile(
         modifier = modifier.size(width = tile.widthDp, height = tile.heightDp).then(revealDrawModifier)
             // A closed grid is invisible — keep its tiles out of TalkBack & co. too.
             .then(if (isOpen) Modifier else Modifier.clearAndSetSemantics {})
+            .then(effectModifier)
     ) {
         Box(
             modifier = Modifier
@@ -713,6 +735,85 @@ internal fun HexTile(
                         .background(LaunColors.fg)
                 )
             }
+        }
+    }
+}
+
+/**
+ * The per-tile idle effects (see [com.eversorhn.laun.data.TILE_EFFECTS]). [t] runs 0..1 over 4.8s;
+ * [reveal] is the tile's own reveal progress so effects fade in and out with the tile.
+ */
+private fun ContentDrawScope.drawTileEffect(kind: Int, t: Float, color: Color, reveal: Float, cache: RevealDrawCache, seed: Int) {
+    if (reveal <= 0.01f) return
+    cache.ensure(size, density)
+    val w = size.width
+    val h = size.height
+    val dp = density
+    fun ring(scale: Float, alpha: Float, width: Float) {
+        buildHexPath(cache.scratch, w, h, scale)
+        drawPath(cache.scratch, color.copy(alpha = (alpha * reveal).coerceIn(0f, 1f)), style = Stroke(width = width))
+    }
+    fun glow(strength: Float) {
+        // Soft neon halo: a few widening, fading strokes around the hex outline.
+        for (k in 0..3) ring(RENDER_SCALE, strength * 0.22f / (k + 1), (2f + k * 3.5f) * dp)
+        ring(RENDER_SCALE, 0.4f + 0.6f * strength, 1.5f * dp)
+    }
+    val tau = (2 * Math.PI).toFloat()
+    when (kind) {
+        1 -> { // PULSE — slow breathing glow (2.4s)
+            val a = (kotlin.math.sin(t * 2 * tau) + 1f) / 2f
+            glow(0.25f + 0.75f * a)
+        }
+        2 -> { // NEON — steady glow with a rare tube flicker
+            val flick = if (cellNoise((t * 60).toInt(), 7, seed) > 0.97f) 0.35f else 1f
+            glow(flick)
+        }
+        3 -> { // SCAN — a light band sweeping down through the tile (1.6s)
+            val p = (t * 3f) % 1f
+            val top = h / 2f - h / 2f * RENDER_SCALE
+            val bottom = h / 2f + h / 2f * RENDER_SCALE
+            val y = top + (bottom - top) * p
+            clipPath(cache.hex) {
+                val band = 18f * dp
+                drawRect(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0f to color.copy(alpha = 0f), 1f to color.copy(alpha = 0.35f * reveal), startY = y - band, endY = y
+                    ),
+                    topLeft = Offset(0f, y - band), size = Size(w, band)
+                )
+                drawRect(color.copy(alpha = 0.9f * reveal), topLeft = Offset(0f, y - 1f * dp), size = Size(w, 1.5f * dp))
+            }
+            ring(RENDER_SCALE, 0.35f, 1f * dp)
+        }
+        4 -> { // ORBIT — a light running along the hex border (2.4s per lap)
+            val len = cache.hexLength
+            val pos = ((t * 2f) % 1f) * len
+            ring(RENDER_SCALE, 0.25f, 1f * dp)
+            cache.scratch.reset()
+            val tail = len * 0.18f
+            if (pos >= tail) cache.measure.getSegment(pos - tail, pos, cache.scratch, true)
+            else {
+                cache.measure.getSegment(len - (tail - pos), len, cache.scratch, true)
+                cache.measure.getSegment(0f, pos, cache.scratch, true)
+            }
+            drawPath(cache.scratch, color.copy(alpha = 0.8f * reveal), style = Stroke(width = 2f * dp, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            val head = cache.measure.getPosition(pos)
+            drawCircle(color.copy(alpha = 0.35f * reveal), radius = 6f * dp, center = head)
+            drawCircle(color.copy(alpha = reveal), radius = 2.5f * dp, center = head)
+        }
+        5 -> { // FLICKER — a faulty sign: mostly dim, random bright bursts
+            val slot = (t * 48).toInt()
+            val on = cellNoise(slot, 3, seed) > 0.6f
+            glow(if (on) 0.9f else 0.15f)
+        }
+        6 -> { // HEARTBEAT — double beat every 1.6s, each sends a ring outward
+            val p = (t * 3f) % 1f
+            for (beat in 0..1) {
+                val q = (p - beat * 0.18f) / 0.45f
+                if (q in 0f..1f) ring(lerp(RENDER_SCALE, 1.35f, q), (1f - q) * 0.8f, (2f - q) * dp)
+            }
+            val beatGlow = maxOf(0f, 1f - p / 0.12f) + maxOf(0f, 1f - kotlin.math.abs(p - 0.18f) / 0.12f)
+            glow(0.3f + 0.7f * beatGlow.coerceAtMost(1f))
         }
     }
 }

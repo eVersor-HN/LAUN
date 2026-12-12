@@ -99,7 +99,10 @@ private suspend fun setSystemWallpaperBlack(context: Context) {
 fun LauncherScreen(
     prefs: LauncherPrefs,
     onImmersiveEnabledChange: (Boolean) -> Unit,
-    resetSignal: Int = 0
+    resetSignal: Int = 0,
+    /** Layout JSON opened with / shared to LAUN, waiting for the user to confirm the import. */
+    pendingImport: String? = null,
+    onPendingImportDone: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -221,6 +224,7 @@ fun LauncherScreen(
     var renameRequest by remember { mutableStateOf<Pair<Int, List<AppInfo>>?>(null) }
     var showGlobalIconPack by remember { mutableStateOf(false) }
     var permissionPrompt by remember { mutableStateOf<String?>(null) }
+    var effectRequest by remember { mutableStateOf<String?>(null) }
     // NOTIFICATION DOTS: tile keys of apps (own profile) that currently have notifications.
     val badgeCounts by com.eversorhn.laun.data.Badges.state.collectAsState()
     val badgedKeys = remember(badgeCounts, rawApps, settings.notificationDots) {
@@ -254,6 +258,7 @@ fun LauncherScreen(
         showBatteryHint = false
         renameRequest = null
         showGlobalIconPack = false
+        effectRequest = null
     }
     // Gated on settingsState (nullable) rather than settings.hasShownDefaultLauncherHint directly —
     // collectAsState's `initial` default (hasShownDefaultLauncherHint = false) would otherwise make
@@ -525,6 +530,7 @@ fun LauncherScreen(
             doubleTapEnabled = settings.doubleTapLock,
             onDoubleTapBackground = { if (!com.eversorhn.laun.data.LockScreenService.lock()) permissionPrompt = "lock" },
             badgedKeys = badgedKeys,
+            tileEffects = settings.tileEffects,
             onTapEmptySlot = { slotIndex -> appPickerSlot = slotIndex },
             onLaunch = { app ->
                 // Collapse before leaving, not after coming back — otherwise returning via the
@@ -636,6 +642,8 @@ fun LauncherScreen(
             shortcuts = remember(slotApps) { slotApps.singleOrNull()?.let { repository.shortcuts(it) }.orEmpty() },
             onShortcut = { sc -> manualOpen = false; repository.startShortcut(sc) },
             onAppInfo = { slotApps.singleOrNull()?.let { repository.openAppInfo(it) } },
+            effectName = com.eversorhn.laun.data.TILE_EFFECTS[colorKey?.let { settings.tileEffects[it]?.first } ?: 0],
+            onEffectClick = { effectRequest = colorKey; colorPickerSlot = null },
             onClearTile = {
                 scope.launch { prefs.setSlotApps(slot, emptyList()) }
                 colorPickerSlot = null
@@ -876,6 +884,34 @@ fun LauncherScreen(
             onAboutClick = { showAbout = true },
             onResetClick = { scope.launch { prefs.resetSettings() } },
             onDismiss = { showSettings = false }
+        )
+    }
+
+    pendingImport?.let { json ->
+        ConfirmDialog(
+            title = "IMPORT LAYOUT",
+            text = "Replace your current home screen and all LAUNCHER settings with this layout file?",
+            confirmLabel = "IMPORT",
+            immersiveEnabled = settings.immersiveEnabled,
+            onConfirm = {
+                scope.launch {
+                    val ok = prefs.importJson(json)
+                    android.widget.Toast.makeText(context, if (ok) "LAYOUT IMPORTED" else "NOT A LAUN LAYOUT FILE", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                onPendingImportDone()
+            },
+            onDismiss = onPendingImportDone
+        )
+    }
+
+    effectRequest?.let { pkg ->
+        val current = settings.tileEffects[pkg]
+        TileEffectDialog(
+            effect = current?.first ?: 0,
+            colorHex = current?.second,
+            immersiveEnabled = settings.immersiveEnabled,
+            onChange = { e, c -> scope.launch { prefs.setTileEffect(pkg, e, c) } },
+            onDismiss = { effectRequest = null }
         )
     }
 
