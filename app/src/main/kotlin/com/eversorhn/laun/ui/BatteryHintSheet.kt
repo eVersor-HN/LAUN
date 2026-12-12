@@ -50,7 +50,7 @@ fun BatteryHintSheet(immersiveEnabled: Boolean, onDismiss: () -> Unit) {
                 letterSpacing = 1.sp
             )
             Text(
-                text = "Exempt LAUNCHER from battery optimization so your phone's OS doesn't kill it in the " +
+                text = "Exempt Android Launcher from battery optimization so your phone's OS doesn't kill it in the " +
                     "background — otherwise coming back to it can force a full reload, briefly showing an " +
                     "empty grid.",
                 color = LaunColors.fg,

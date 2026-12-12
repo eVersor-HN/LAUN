@@ -446,7 +446,7 @@ fun SettingsSheet(
                     Box(Modifier.weight(1f)) { LinkRow(text = "IMPORT LAYOUT", onClick = onImport) }
                 }
                 LinkRow(text = "FAQ", onClick = onFaqClick)
-                LinkRow(text = "ABOUT LAUNCHER", onClick = onAboutClick)
+                LinkRow(text = "ABOUT ANDROID LAUNCHER", onClick = onAboutClick)
                 LinkRow(
                     text = if (confirmReset) "TAP AGAIN TO RESET SETTINGS" else "RESET TO DEFAULTS",
                     onClick = {
