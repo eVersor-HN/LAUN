@@ -46,7 +46,7 @@ fun AboutSheet(immersiveEnabled: Boolean, onDismiss: () -> Unit) {
                 .padding(20.dp)
         ) {
             Text(
-                text = "ANDROID LAUNCHER",
+                text = "LAUNCHER",
                 color = LaunColors.fg,
                 fontFamily = HeadFontFamily,
                 fontWeight = FontWeight.SemiBold,
