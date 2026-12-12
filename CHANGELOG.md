@@ -4,6 +4,32 @@ Built forward. Tracked clearly. Newest first.
 
 ---
 
+## 0.8.1 — 2026-12-12
+
+NEW
+
+- Swipe down anywhere on the home screen to open your notifications.
+- App shortcuts: long-press a tile and the app's own shortcuts ("New tab", "Incognito tab", …)
+  sit at the top of its menu. Android only provides them while LAUN is the default launcher.
+- Work profile & Private Space: apps from every profile now appear (with Android's profile badge),
+  launch in their own profile, and APP INFO / UNINSTALL target the right one. The app list now
+  comes from Android's launcher API, which also picked up apps the old list missed.
+- Opt-in, each explained first and switched on only by you (Settings → SYSTEM / GRID):
+  - DOUBLE TAP TO LOCK — double-tap an empty spot to lock the phone. Uses a tiny accessibility
+    service that does nothing but lock.
+  - NOTIFICATION DOTS — a dot on tiles of apps with notifications (ongoing ones excluded). Only
+    which apps have notifications is counted, never their content.
+  - FILL BY MOST USED — fill empty tiles with the apps you used most in the last 30 days.
+
+CHANGED
+
+- Letters-in-order search only kicks in for short queries starting with the same letter ("gm"
+  finds Gmail; "sett" no longer matches MorseLightCrypt).
+
+FIXED
+
+- The closed (invisible) grid was still exposed to TalkBack and other accessibility tools.
+
 ## 0.8.0 — 2026-12-11
 
 NEW

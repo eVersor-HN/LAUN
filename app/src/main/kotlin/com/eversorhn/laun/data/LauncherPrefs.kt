@@ -124,7 +124,11 @@ data class LauncherSettings(
     val advancedSettings: Boolean = false,
     val hudShowDate: Boolean = false,
     /** Folder tile names by slot index. A folder without one shows "FOLDER" + its first app. */
-    val folderNames: Map<Int, String> = emptyMap()
+    val folderNames: Map<Int, String> = emptyMap(),
+    /** Double-tap empty home screen to lock — opt-in, needs LAUN's accessibility service. */
+    val doubleTapLock: Boolean = false,
+    /** Dots on tiles of apps with notifications — opt-in, needs notification access. */
+    val notificationDots: Boolean = false
 )
 
 /** Long-press delays (press-down to menu), ms. */
@@ -213,6 +217,8 @@ class LauncherPrefs(private val context: Context) {
         val ADVANCED_SETTINGS = booleanPreferencesKey("advanced_settings")
         val HUD_SHOW_DATE = booleanPreferencesKey("hud_show_date")
         val FOLDER_NAMES = stringSetPreferencesKey("folder_names")
+        val DOUBLE_TAP_LOCK = booleanPreferencesKey("double_tap_lock")
+        val NOTIFICATION_DOTS = booleanPreferencesKey("notification_dots")
         val TILE_SIZE_OVERRIDES = stringSetPreferencesKey("tile_size_overrides")
         val TILE_ICON_OVERRIDES = stringSetPreferencesKey("tile_icon_overrides")
         val ALWAYS_SHOW_GRID = booleanPreferencesKey("always_show_grid")
@@ -319,6 +325,8 @@ class LauncherPrefs(private val context: Context) {
             layoutLocked = prefs[Keys.LAYOUT_LOCKED] ?: false,
             advancedSettings = prefs[Keys.ADVANCED_SETTINGS] ?: false,
             hudShowDate = prefs[Keys.HUD_SHOW_DATE] ?: false,
+            doubleTapLock = prefs[Keys.DOUBLE_TAP_LOCK] ?: false,
+            notificationDots = prefs[Keys.NOTIFICATION_DOTS] ?: false,
             folderNames = (prefs[Keys.FOLDER_NAMES] ?: emptySet())
                 .mapNotNull { entry ->
                     val i = entry.indexOf('|')
@@ -638,6 +646,14 @@ class LauncherPrefs(private val context: Context) {
             packageNames.forEach { pkg -> current += "$slotIndex|$pkg" }
             prefs[Keys.SLOT_APPS] = current
         }
+    }
+
+    suspend fun setDoubleTapLock(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.DOUBLE_TAP_LOCK] = enabled }
+    }
+
+    suspend fun setNotificationDots(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.NOTIFICATION_DOTS] = enabled }
     }
 
     suspend fun setLayoutLocked(locked: Boolean) {

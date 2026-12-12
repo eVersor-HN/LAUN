@@ -156,6 +156,11 @@ fun SettingsSheet(
     onPreset: (LookPreset) -> Unit,
     advanced: Boolean,
     onAdvancedChange: (Boolean) -> Unit,
+    doubleTapLock: Boolean = false,
+    onDoubleTapLockChange: (Boolean) -> Unit = {},
+    notificationDots: Boolean = false,
+    onNotificationDotsChange: (Boolean) -> Unit = {},
+    onFillByUsage: () -> Unit = {},
     slots: List<List<AppInfo>>,
     tileColors: Map<String, String>,
     wallpaperBitmap: ImageBitmap?,
@@ -330,6 +335,7 @@ fun SettingsSheet(
                 }
                 if (emptyTileCount > 0) {
                     LinkRow(text = "FILL $emptyTileCount EMPTY TILES WITH APPS", onClick = onFillEmptyTiles, topPadding = 6.dp)
+                    LinkRow(text = "FILL BY MOST USED", onClick = onFillByUsage, topPadding = 6.dp)
                 }
                 ToggleRow(label = "HIDE EMPTY TILES", checked = hideEmptyTiles, onCheckedChange = onHideEmptyTilesChange, modifier = Modifier.padding(top = 6.dp))
             }
@@ -426,6 +432,8 @@ fun SettingsSheet(
                 if (!isDefaultLauncher) LinkRow(text = "SET AS DEFAULT LAUNCHER", onClick = onSetDefaultLauncher, topPadding = 0.dp)
                 ToggleRow(label = "FULLSCREEN MODE", checked = immersiveEnabled, onCheckedChange = onImmersiveEnabledChange)
                 ToggleRow(label = "ALWAYS SHOW GRID", checked = alwaysShowGrid, onCheckedChange = onAlwaysShowGridChange)
+                ToggleRow(label = "DOUBLE TAP TO LOCK", checked = doubleTapLock, onCheckedChange = onDoubleTapLockChange)
+                ToggleRow(label = "NOTIFICATION DOTS", checked = notificationDots, onCheckedChange = onNotificationDotsChange)
                 LinkRow(
                     text = if (hiddenAppCount > 0) "HIDDEN APPS ($hiddenAppCount)" else "HIDDEN APPS",
                     topPadding = 10.dp,

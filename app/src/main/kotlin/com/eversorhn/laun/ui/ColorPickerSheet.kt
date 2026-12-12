@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -52,6 +54,10 @@ fun ColorPickerSheet(
     onResetIcon: () -> Unit,
     onEditApps: () -> Unit,
     onRename: () -> Unit,
+    /** The app's own shortcuts — Android only provides them while LAUN is the default launcher. */
+    shortcuts: List<android.content.pm.ShortcutInfo> = emptyList(),
+    onShortcut: (android.content.pm.ShortcutInfo) -> Unit = {},
+    onAppInfo: () -> Unit = {},
     onClearTile: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -88,6 +94,24 @@ fun ColorPickerSheet(
                 .border(1.dp, LaunColors.border)
                 .padding(12.dp)
         ) {
+            // Shortcuts first — they're the most direct action this menu offers.
+            if (shortcuts.isNotEmpty()) {
+                shortcuts.forEach { sc ->
+                    Text(
+                        text = "› " + (sc.shortLabel ?: sc.longLabel ?: "").toString().uppercase(),
+                        color = LaunColors.fg,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 9.5.sp,
+                        letterSpacing = 1.sp,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onShortcut(sc); onDismiss() }
+                            .padding(vertical = 7.dp)
+                    )
+                }
+                Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(1.dp).background(LaunColors.border))
+            }
             Text(
                 text = "CHOOSE TILE COLOR",
                 color = LaunColors.dim,
@@ -137,14 +161,11 @@ fun ColorPickerSheet(
                 if (hasIconOverride) {
                     ActionRow(text = "RESET ICON", onClick = onResetIcon)
                 }
-                ActionRow(text = "APP INFO", onClick = {
-                    context.startActivity(
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", singleApp.packageName, null))
-                    )
-                    onDismiss()
-                })
+                ActionRow(text = "APP INFO", onClick = { onAppInfo(); onDismiss() })
                 ActionRow(text = "UNINSTALL", onClick = {
-                    context.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${singleApp.packageName}")))
+                    val del = Intent(Intent.ACTION_DELETE, Uri.parse("package:${singleApp.realPackage}"))
+                    singleApp.user?.let { del.putExtra(Intent.EXTRA_USER, it) }
+                    runCatching { context.startActivity(del) }
                     onDismiss()
                 })
             }

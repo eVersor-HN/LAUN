@@ -217,7 +217,9 @@ internal fun rankApps(apps: List<AppInfo>, query: String): List<AppInfo> {
             l.startsWith(ql) -> 0
             l.split(' ', '-', '_', '.').any { it.startsWith(ql) } -> 1
             l.contains(ql) -> 2
-            isSubsequence(ql, l) -> 3
+            // Letters-in-order only from the first letter on and for short queries ("gm" → Gmail) —
+            // longer ones matched unrelated names ("sett" → MorseLightCrypt).
+            ql.length <= 4 && l.startsWith(ql.first()) && isSubsequence(ql, l) -> 3
             else -> -1
         }
     }

@@ -1,11 +1,13 @@
 package com.eversorhn.laun.data
 
 import android.app.ActivityOptions
+import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.content.pm.ResolveInfo
-import android.os.Build
+import android.content.pm.LauncherActivityInfo
+import android.content.pm.LauncherApps
+import android.content.pm.ShortcutInfo
+import android.os.Process
+import android.os.UserManager
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
@@ -17,41 +19,44 @@ import kotlinx.coroutines.withContext
 /** 28dp tile icon at up to xxxhdpi (~4x) plus headroom — plenty for a sharp render. */
 private const val ICON_SIZE_PX = 128
 
+/** Debug-only: set by MainActivity's debug_sandbox extra so stress tests can't launch apps. */
+@Volatile internal var debugBlockLaunches = false
+
 /**
- * Real installed-app list, replacing demo.html's placeholder APPS array.
+ * The installed-app list, read through [LauncherApps] — the platform's launcher API. Unlike a
+ * plain PackageManager query it covers every profile the user has (work profile, Private Space),
+ * gives profile-badged icons, and launches apps across profiles.
  */
 class InstalledAppsRepository(private val context: Context) {
 
+    private val launcherApps = context.getSystemService(LauncherApps::class.java)
+    private val userManager = context.getSystemService(UserManager::class.java)
+
     suspend fun loadApps(): List<AppInfo> = withContext(Dispatchers.Default) {
-        val pm = context.packageManager
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val me = Process.myUserHandle()
+        val entries: List<LauncherActivityInfo> = userManager.userProfiles.flatMap { user ->
+            // A locked Private Space / paused work profile simply returns nothing.
+            runCatching { launcherApps.getActivityList(null, user) }.getOrDefault(emptyList())
+        }.distinctBy { it.componentName.packageName + "@" + it.user.hashCode() }
 
-        val resolveInfos: List<ResolveInfo> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.queryIntentActivities(intent, 0)
-        }
-
-        val unique = resolveInfos.distinctBy { it.activityInfo.packageName }
-        // Label + icon loading is the slow part of cold start (a PackageManager round-trip plus an
-        // adaptive-icon rasterize per app, ~150+ apps on a typical phone) and the grid stays blank
-        // until it finishes. The per-app work is independent, so it's fanned out across
-        // Dispatchers.Default's worker threads in chunks instead of run strictly one app at a time
-        // on a single coroutine — the wall-clock time drops roughly by the core count.
-        val chunkSize = maxOf(8, unique.size / (Runtime.getRuntime().availableProcessors() * 2).coerceAtLeast(1))
+        // Label + icon loading is the slow part of cold start, and each app is independent, so
+        // it's fanned out across Dispatchers.Default's worker threads in chunks.
+        val chunkSize = maxOf(8, entries.size / (Runtime.getRuntime().availableProcessors() * 2).coerceAtLeast(1))
         coroutineScope {
-            unique.chunked(chunkSize).map { chunk ->
+            entries.chunked(chunkSize).map { chunk ->
                 async {
                     chunk.map { info ->
+                        val pkg = info.componentName.packageName
+                        val own = info.user == me
                         AppInfo(
-                            packageName = info.activityInfo.packageName,
-                            label = info.loadLabel(pm).toString(),
-                            // Tiles only ever render this at 28dp — decoding at native adaptive-icon
-                            // resolution (often 300px+) wastes memory across every installed app, not
-                            // just the ones assigned to a slot.
-                            icon = info.loadIcon(pm).toBitmap(width = ICON_SIZE_PX, height = ICON_SIZE_PX).asImageBitmap(),
-                            activityName = info.activityInfo.name
+                            packageName = if (own) pkg else "$pkg@${userManager.getSerialNumberForUser(info.user)}",
+                            label = info.label.toString(),
+                            // Other profiles get Android's own profile badge on the icon.
+                            icon = (if (own) info.getIcon(0) else info.getBadgedIcon(0))
+                                .toBitmap(width = ICON_SIZE_PX, height = ICON_SIZE_PX).asImageBitmap(),
+                            activityName = info.componentName.className,
+                            realPackage = pkg,
+                            user = if (own) null else info.user
                         )
                     }
                 }
@@ -61,26 +66,51 @@ class InstalledAppsRepository(private val context: Context) {
             .sortedBy { it.label.lowercase() }
     }
 
-    /** Builds the launch Intent directly from the already-resolved component instead of asking
-     *  PackageManager to re-resolve it (getLaunchIntentForPackage) on every single tap — that's a
-     *  synchronous binder call to system_server sitting right in front of startActivity(), on the
-     *  exact path where launch latency is most noticeable. Falls back to the PM lookup only if
-     *  activityName wasn't captured (shouldn't happen for anything loaded via loadApps()). */
+    /** Starts the app's launcher activity in its own profile, skipping Android's default open
+     *  animation (pure added latency between the tap and something useful appearing). */
     fun launch(app: AppInfo) {
-        val intent = if (app.activityName.isNotEmpty()) {
-            Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_LAUNCHER)
-                component = android.content.ComponentName(app.packageName, app.activityName)
+        if (debugBlockLaunches) return
+        val options = ActivityOptions.makeCustomAnimation(context, 0, 0).toBundle()
+        runCatching {
+            launcherApps.startMainActivity(
+                ComponentName(app.realPackage, app.activityName), app.user ?: Process.myUserHandle(), null, options
+            )
+        }.onFailure {
+            // Fallback for an activity that vanished since the list was loaded.
+            context.packageManager.getLaunchIntentForPackage(app.realPackage)?.let { intent ->
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(intent, options) }
             }
-        } else {
-            context.packageManager.getLaunchIntentForPackage(app.packageName) ?: return
         }
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        // Skips Android's default ~300ms cross-fade/zoom open-app transition — on top of the
-        // target app's own cold-start time, that's pure added latency between the tap and
-        // something useful appearing, and this launcher has no "old screen" worth animating away
-        // from anyway.
-        val options = ActivityOptions.makeCustomAnimation(context, 0, 0)
-        context.startActivity(intent, options.toBundle())
+    }
+
+    /** Opens Android's app-info page for [app] (in its own profile). */
+    fun openAppInfo(app: AppInfo) {
+        if (debugBlockLaunches) return
+        runCatching {
+            launcherApps.startAppDetailsActivity(ComponentName(app.realPackage, app.activityName), app.user ?: Process.myUserHandle(), null, null)
+        }
+    }
+
+    /** App shortcuts ("New message", "Selfie", …). Android only hands these to the current
+     *  default launcher, so this is empty until LAUN is set as home. */
+    fun shortcuts(app: AppInfo): List<ShortcutInfo> = runCatching {
+        if (!launcherApps.hasShortcutHostPermission()) return emptyList()
+        val query = LauncherApps.ShortcutQuery()
+            .setPackage(app.realPackage)
+            .setQueryFlags(
+                LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                    LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
+                    LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
+            )
+        (launcherApps.getShortcuts(query, app.user ?: Process.myUserHandle()) ?: emptyList())
+            .filter { it.isEnabled }
+            .sortedWith(compareBy({ !it.isDeclaredInManifest }, { it.rank }))
+            .take(5)
+    }.getOrDefault(emptyList())
+
+    fun startShortcut(shortcut: ShortcutInfo) {
+        if (debugBlockLaunches) return
+        runCatching { launcherApps.startShortcut(shortcut, null, null) }
     }
 }

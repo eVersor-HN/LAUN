@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- WallpaperManager.getDrawable() needs BOTH of these on this device/OS combo — confirmed
@@ -18,11 +19,15 @@
     <!-- Normal permission, granted at install with no runtime prompt — lets the OLED BLACK
          background option also set the real system wallpaper to solid black. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <!-- Swipe down on the home screen opens the notification shade. Normal permission, no prompt. -->
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <!-- A launcher's whole job is to be available instantly, all the time — unlike an ordinary
          app it costs nothing while idle, and Doze/OEM background-app management killing it and
          forcing a full app-list reload on every return costs more battery than staying resident.
          This just lets LAUN prompt for the exemption (see BatteryHintSheet); it's the user's call. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- FILL BY MOST USED (opt-in): usage access is granted by hand in Android settings. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
     <!-- Without this, Android 11+ package visibility hides most apps from queryIntentActivities. -->
     <queries>
@@ -65,6 +70,29 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Opt-in: DOUBLE TAP TO LOCK. Enabled by the user in Accessibility settings. -->
+        <service
+            android:name=".data.LockScreenService"
+            android:exported="false"
+            android:label="@string/lock_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/lock_screen_service" />
+        </service>
+
+        <!-- Opt-in: NOTIFICATION DOTS. Enabled by the user in Notification access settings. -->
+        <service
+            android:name=".data.BadgeListenerService"
+            android:exported="false"
+            android:label="@string/badge_service_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
     </application>
 

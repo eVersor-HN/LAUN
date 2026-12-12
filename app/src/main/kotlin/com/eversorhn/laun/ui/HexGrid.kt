@@ -253,6 +253,13 @@ fun HexGrid(
     /** A background press (open or closed stage) that travels straight up past
      *  [SWIPE_UP_THRESHOLD_DP] before release — anywhere on screen, not tied to a tile. */
     onSwipeUpBackground: () -> Unit = {},
+    /** A press that travels straight down past the swipe threshold — opens notifications. */
+    onSwipeDownBackground: () -> Unit = {},
+    /** DOUBLE TAP TO LOCK enabled — background taps then wait ~0.25s for a possible second tap. */
+    doubleTapEnabled: Boolean = false,
+    onDoubleTapBackground: () -> Unit = {},
+    /** Slot apps (by key) that currently have notifications — shown as a dot on their tile. */
+    badgedKeys: Set<String> = emptySet(),
     onTapEmptySlot: (Int) -> Unit,
     onLaunch: (AppInfo) -> Unit,
     onOpenFolder: (Int, List<AppInfo>) -> Unit,
@@ -441,6 +448,8 @@ fun HexGrid(
         // it. Read by the long-press LaunchedEffect below too, so a slow-but-clearly-upward swipe
         // can't have Settings or a tile's color menu pop open on it while it's still in progress.
         var maxUpDist by remember { mutableStateOf(0f) }
+        // Same idea, straight down — a downward swipe anywhere opens the notification shade.
+        var maxDownDist by remember { mutableStateOf(0f) }
         // Same idea, sideways — once a press is recognized as a dominantly-horizontal swipe
         // (Android's own edge-swipe-back gesture crossing our screen), activeSlot is frozen/cleared
         // below so no tile it slides over can end up "pressed" and fire on release.
@@ -492,7 +501,7 @@ fun HexGrid(
                     delay(LONG_PRESS_ARM_MS)
                     longPressArmed = true
                     delay((mainMenuDelayMs - LONG_PRESS_ARM_MS).coerceAtLeast(150L))
-                    if (pressActive && maxUpDist <= swipeUpPx) onLongPressBackground()
+                    if (pressActive && maxUpDist <= swipeUpPx && maxDownDist <= swipeUpPx) onLongPressBackground()
                 } else {
                     delay(colorMenuDelayMs.toLong().coerceAtLeast(LONG_PRESS_ARM_MS))
                     if (pressActive && maxUpDist <= swipeUpPx && activeSlot != null) {
@@ -516,12 +525,23 @@ fun HexGrid(
                 // changes, not on every recomposition. Without it, toggling Hide Empty Tiles
                 // didn't take effect until something else happened to change `tiles` too — a
                 // hidden tile stayed fully tappable, the exact thing the setting promises not to do.
-                .pointerInput(tiles, extraCells, isOpen, freePositionMode, snapMode, freeTilePlacement, hideEmptyTiles, revealHiddenEmpty) {
+                .pointerInput(tiles, extraCells, isOpen, freePositionMode, snapMode, freeTilePlacement, hideEmptyTiles, revealHiddenEmpty, doubleTapEnabled, layoutLocked) {
                     val topDeadZonePx = with(density) { TOP_DEAD_ZONE_DP.dp.toPx() }
                     val dragSlopPx = with(density) { DRAG_SLOP_DP.dp.toPx() }
                     val swipeUpThresholdPx = with(density) { SWIPE_UP_THRESHOLD_DP.dp.toPx() }
                     val swipeSideThresholdPx = with(density) { SWIPE_SIDE_THRESHOLD_DP.dp.toPx() }
                     awaitEachGesture {
+                        // DOUBLE TAP TO LOCK: after a background tap, wait briefly for a second tap at
+                        // about the same spot. Only while the option is on — otherwise taps stay instant.
+                        suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.isSecondTap(first: Offset): Boolean {
+                            pressActive = false
+                            val second = withTimeoutOrNull(260L) { awaitFirstDown(requireUnconsumed = false) } ?: return false
+                            while (true) {
+                                val c = awaitPointerEvent().changes.firstOrNull() ?: break
+                                if (c.changedToUp()) break
+                            }
+                            return hypot(second.position.x - first.x, second.position.y - first.y) <= dragSlopPx * 4
+                        }
                         val down = awaitFirstDown(requireUnconsumed = false)
 
                         // A touch starting right at the top edge is almost always someone pulling
@@ -544,6 +564,7 @@ fun HexGrid(
                             activeSlot = null
                             pressStartedOnBackground = true
                             maxUpDist = 0f
+                            maxDownDist = 0f
                             val swipeStartPos = down.position
                             var lastPos = down.position
                             var maxMove = 0f
@@ -556,6 +577,7 @@ fun HexGrid(
                                     val dyUp = swipeStartPos.y - change.position.y
                                     val dxSide = abs(change.position.x - swipeStartPos.x)
                                     if (dyUp > maxUpDist && dyUp > dxSide) maxUpDist = dyUp
+                                    if (-dyUp > maxDownDist && -dyUp > dxSide) maxDownDist = -dyUp
                                     if (change.changedToUp()) break
                                 }
                                 when {
@@ -565,10 +587,12 @@ fun HexGrid(
                                     // old longPressArmed-blocks-everything behavior here would just
                                     // silently swallow the gesture instead of still recognizing it.
                                     maxUpDist > swipeUpThresholdPx -> onSwipeUpBackground()
+                                    maxDownDist > swipeUpThresholdPx -> onSwipeDownBackground()
                                     longPressArmed -> {}
                                     // Only a real tap opens the grid — a sideways swipe (e.g. the system
                                     // back gesture passing over the screen) does nothing.
-                                    maxMove <= dragSlopPx -> onOpen()
+                                    maxMove <= dragSlopPx ->
+                                        if (doubleTapEnabled && isSecondTap(down.position)) onDoubleTapBackground() else onOpen()
                                 }
                             } finally {
                                 pressActive = false
@@ -587,6 +611,7 @@ fun HexGrid(
                         lastPointerPos = down.position
                         maxUpDist = 0f
                         maxSideDist = 0f
+                        maxDownDist = 0f
                         activeSlot = hitTile(down.position)
                         pressStartedOnBackground = activeSlot == null
 
@@ -604,6 +629,7 @@ fun HexGrid(
                                 val dyUp = downPos.y - change.position.y
                                 val dxSide = abs(change.position.x - downPos.x)
                                 if (dyUp > maxUpDist && dyUp > dxSide) maxUpDist = dyUp
+                                if (-dyUp > maxDownDist && -dyUp > dxSide) maxDownDist = -dyUp
                                 if (dxSide > maxSideDist && dxSide > dyUp) maxSideDist = dxSide
                                 // Recognized as a left/right swipe (Android's own edge-swipe-back
                                 // gesture, which still reaches us as normal touch input once system
@@ -708,6 +734,7 @@ fun HexGrid(
                                     // back down a little right before lifting the finger is a
                                     // completely normal way to end a swipe.
                                     maxUpDist > swipeUpThresholdPx -> onSwipeUpBackground()
+                                    maxDownDist > swipeUpThresholdPx -> onSwipeDownBackground()
                                     slotApps.size == 1 -> onLaunch(slotApps[0])
                                     slotApps.size > 1 -> onOpenFolder(slot!!, slotApps)
                                     slot != null -> onTapEmptySlot(slot)
@@ -719,7 +746,8 @@ fun HexGrid(
                                     // the system back gesture (see BackHandler in LauncherScreen).
                                     // Only a real tap — a sideways swipe across the background (the system
                                     // back gesture, a mis-aimed drag) must not pop search open.
-                                    hypot(lastPointerPos.x - downPos.x, lastPointerPos.y - downPos.y) <= dragSlopPx && maxSideDist <= swipeSideThresholdPx -> onSwipeUpBackground()
+                                    hypot(lastPointerPos.x - downPos.x, lastPointerPos.y - downPos.y) <= dragSlopPx && maxSideDist <= swipeSideThresholdPx ->
+                                        if (doubleTapEnabled && isSecondTap(down.position)) onDoubleTapBackground() else onSwipeUpBackground()
                                 }
                             }
                         } finally {
@@ -755,6 +783,7 @@ fun HexGrid(
                     isActive = tile.index == activeSlot || (isDragging && tile.index == dragTargetSlot),
                     isDragging = beingDragged,
                     folderName = folderNames[tile.index],
+                    hasBadge = tile.apps.any { it.packageName in badgedKeys },
                     colorHex = tile.apps.firstOrNull()?.let { tileColors[it.packageName] },
                     showIcon = showIcons,
                     iconSizePercent = iconSizePercent,
