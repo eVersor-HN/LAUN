@@ -4,6 +4,14 @@ Built forward. Tracked clearly. Newest first.
 
 ---
 
+## 0.8.4 — 2026-12-12
+
+FIXED
+
+- Tile effects now actually move on phones with system animations turned off (developer options /
+  "remove animations"). Before, PULSE, ORBIT, SCAN and the rest froze on their first frame there and
+  only showed a static glow.
+
 ## 0.8.3 — 2026-12-12
 
 CHANGED
