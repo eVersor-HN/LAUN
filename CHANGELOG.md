@@ -4,6 +4,17 @@ Built forward. Tracked clearly. Newest first.
 
 ---
 
+## 0.8.2 — 2026-12-12
+
+NEW
+
+- Tile effects: long-press a tile, lift, then EFFECT — PULSE, NEON, SCAN, ORBIT, FLICKER or
+  HEARTBEAT, each with its own effect color (or the tile's color). Applies live; effects only
+  animate while the grid is open and cost nothing on tiles without one.
+- Open a layout file to import it: LAUN now opens LAUN layout files (from EXPORT LAYOUT) straight
+  from a file manager or via Share — for example to move a home screen from one phone to another.
+  It asks once before replacing anything and rejects files that aren't LAUN layouts.
+
 ## 0.8.1 — 2026-12-12
 
 NEW

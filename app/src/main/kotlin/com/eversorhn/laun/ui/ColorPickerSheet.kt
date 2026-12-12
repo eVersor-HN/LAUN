@@ -58,6 +58,9 @@ fun ColorPickerSheet(
     shortcuts: List<android.content.pm.ShortcutInfo> = emptyList(),
     onShortcut: (android.content.pm.ShortcutInfo) -> Unit = {},
     onAppInfo: () -> Unit = {},
+    /** Current tile effect name (TILE_EFFECTS) and the action opening the effect picker. */
+    effectName: String = "NONE",
+    onEffectClick: () -> Unit = {},
     onClearTile: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -156,6 +159,7 @@ fun ColorPickerSheet(
                 modifier = Modifier.padding(top = 4.dp)
             )
             ActionRow(text = "RESET SIZE", onClick = onResetSize)
+            if (slotApps.isNotEmpty()) ActionRow(text = "EFFECT: $effectName", onClick = onEffectClick)
             if (singleApp != null) {
                 ActionRow(text = "CHOOSE ICON", onClick = onChooseIcon)
                 if (hasIconOverride) {
@@ -209,3 +213,75 @@ internal fun ColorSwatch(color: Color, onClick: () -> Unit) {
 
 internal fun Color.toHex(): String =
     "#%02X%02X%02X".format((red * 255).toInt(), (green * 255).toInt(), (blue * 255).toInt())
+
+/**
+ * Picks a tile's idle effect and its own color (independent of the tile color). Applies live —
+ * the screen behind isn't dimmed, so the tile itself is the preview.
+ */
+@Composable
+internal fun TileEffectDialog(
+    effect: Int,
+    colorHex: String?,
+    immersiveEnabled: Boolean,
+    onChange: (effect: Int, colorHex: String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        HideSystemBarsWhileShown(immersiveEnabled)
+        val view = androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.SideEffect { (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.setDimAmount(0f) }
+        Column(
+            modifier = Modifier
+                .width(260.dp)
+                .background(Color(0xF20D0D0D))
+                .border(1.dp, LaunColors.border)
+                .padding(14.dp)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("TILE EFFECT", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 9.5.sp, letterSpacing = 1.sp)
+                Text("DONE", color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 9.5.sp, letterSpacing = 1.sp, modifier = Modifier.clickable(onClick = onDismiss))
+            }
+            com.eversorhn.laun.data.TILE_EFFECTS.chunked(2).forEachIndexed { row, pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    pair.forEachIndexed { col, name ->
+                        val idx = row * 2 + col
+                        val selected = idx == effect
+                        Text(
+                            text = name,
+                            color = if (selected) LaunColors.fg else LaunColors.dim,
+                            fontFamily = MonoFontFamily,
+                            fontSize = 9.5.sp,
+                            letterSpacing = 1.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .border(1.dp, if (selected) LaunColors.fg else LaunColors.border)
+                                .clickable { onChange(idx, colorHex) }
+                                .padding(vertical = 8.dp)
+                        )
+                    }
+                    if (pair.size == 1) Box(Modifier.weight(1f))
+                }
+            }
+            Text("EFFECT COLOR", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 9.5.sp, letterSpacing = 1.sp, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(5),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(TILE_COLOR_PALETTE) { color ->
+                    val hex = color.toHex()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .background(color)
+                            .border(if (hex == colorHex) 2.dp else 1.dp, if (hex == colorHex) LaunColors.fg else Color.White.copy(alpha = 0.15f))
+                            .clickable { onChange(if (effect == 0) 1 else effect, hex) }
+                    )
+                }
+            }
+            ActionRow(text = if (colorHex == null) "✓ SAME AS TILE" else "SAME AS TILE", onClick = { onChange(effect, null) })
+        }
+    }
+}

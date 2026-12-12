@@ -69,6 +69,13 @@
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- Open or share a LAUN layout file (EXPORT LAYOUT) to import it, after a confirmation. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/json" />
+            </intent-filter>
         </activity>
 
         <!-- Opt-in: DOUBLE TAP TO LOCK. Enabled by the user in Accessibility settings. -->

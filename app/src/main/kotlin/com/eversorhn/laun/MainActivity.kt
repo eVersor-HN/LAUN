@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
@@ -35,6 +36,27 @@ class MainActivity : ComponentActivity() {
     // Compose a signal to reset regardless of which path "coming home" took.
     private var homeResetSignal by mutableIntStateOf(0)
 
+    // A layout file opened with or shared to LAUN (file manager, messenger, adb). Read right away —
+    // the read grant only lasts while this intent is being handled — then confirmed in LauncherScreen.
+    private var pendingImportJson by mutableStateOf<String?>(null)
+
+    private fun handleIncomingLayout(intent: Intent?) {
+        if (intent == null) return
+        val uri: android.net.Uri? = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            else -> null
+        } ?: return
+        lifecycleScope.launch {
+            val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { contentResolver.openInputStream(uri ?: return@runCatching null)?.use { it.readBytes().decodeToString() } }.getOrNull()
+            }
+            if (text != null && text.contains("\"laun_backup\"")) pendingImportJson = text
+            else android.widget.Toast.makeText(this@MainActivity, "NOT A LAUN LAYOUT FILE", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Fully transparent system bars — without the explicit dark styles and the contrast flag
@@ -56,6 +78,7 @@ class MainActivity : ComponentActivity() {
 
         prefs = LauncherPrefs(applicationContext)
         applyDebugExtras(intent)
+        handleIncomingLayout(intent)
 
         setContent {
             LauncherTheme {
@@ -69,7 +92,9 @@ class MainActivity : ComponentActivity() {
                     LauncherScreen(
                         prefs = prefs,
                         onImmersiveEnabledChange = { applyImmersiveMode(it) },
-                        resetSignal = homeResetSignal
+                        resetSignal = homeResetSignal,
+                        pendingImport = pendingImportJson,
+                        onPendingImportDone = { pendingImportJson = null }
                     )
                 }
             }
@@ -80,6 +105,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         applyDebugExtras(intent)
+        handleIncomingLayout(intent)
         homeResetSignal++
     }
 

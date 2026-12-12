@@ -154,3 +154,29 @@ internal fun openSettingsPage(context: Context, action: String) {
     runCatching { context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
 }
+
+/** Yes/no question in LAUN's dialog style. */
+@Composable
+internal fun ConfirmDialog(title: String, text: String, confirmLabel: String, immersiveEnabled: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        HideSystemBarsWhileShown(immersiveEnabled)
+        Column(
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .background(LaunColors.bg2)
+                .border(1.dp, LaunColors.border)
+                .padding(20.dp)
+        ) {
+            Text(title, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp)
+            Text(
+                text,
+                color = LaunColors.fg,
+                fontFamily = com.eversorhn.laun.ui.theme.HeadFontFamily,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 10.dp, bottom = 10.dp)
+            )
+            DialogRow(confirmLabel, onClick = onConfirm)
+            DialogRow("CANCEL", dim = true, onClick = onDismiss)
+        }
+    }
+}

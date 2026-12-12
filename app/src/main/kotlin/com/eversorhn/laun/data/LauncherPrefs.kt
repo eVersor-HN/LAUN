@@ -128,8 +128,15 @@ data class LauncherSettings(
     /** Double-tap empty home screen to lock — opt-in, needs LAUN's accessibility service. */
     val doubleTapLock: Boolean = false,
     /** Dots on tiles of apps with notifications — opt-in, needs notification access. */
-    val notificationDots: Boolean = false
+    val notificationDots: Boolean = false,
+    /** Per-app tile effect: package -> (index into [TILE_EFFECTS], effect color #RRGGBB or null =
+     *  the tile's own color). Keyed by package like tile colors, so it moves with the app. */
+    val tileEffects: Map<String, Pair<Int, String?>> = emptyMap()
 )
+
+/** Idle effects a single tile can carry while the grid is open — index is what's persisted, so
+ *  new entries are only ever appended. 0 = none. */
+val TILE_EFFECTS = listOf("NONE", "PULSE", "NEON", "SCAN", "ORBIT", "FLICKER", "HEARTBEAT")
 
 /** Long-press delays (press-down to menu), ms. */
 const val MIN_MENU_DELAY_MS = 400
@@ -219,6 +226,7 @@ class LauncherPrefs(private val context: Context) {
         val FOLDER_NAMES = stringSetPreferencesKey("folder_names")
         val DOUBLE_TAP_LOCK = booleanPreferencesKey("double_tap_lock")
         val NOTIFICATION_DOTS = booleanPreferencesKey("notification_dots")
+        val TILE_EFFECTS = stringSetPreferencesKey("tile_effects")
         val TILE_SIZE_OVERRIDES = stringSetPreferencesKey("tile_size_overrides")
         val TILE_ICON_OVERRIDES = stringSetPreferencesKey("tile_icon_overrides")
         val ALWAYS_SHOW_GRID = booleanPreferencesKey("always_show_grid")
@@ -327,6 +335,14 @@ class LauncherPrefs(private val context: Context) {
             hudShowDate = prefs[Keys.HUD_SHOW_DATE] ?: false,
             doubleTapLock = prefs[Keys.DOUBLE_TAP_LOCK] ?: false,
             notificationDots = prefs[Keys.NOTIFICATION_DOTS] ?: false,
+            tileEffects = (prefs[Keys.TILE_EFFECTS] ?: emptySet())
+                .mapNotNull { entry ->
+                    val parts = entry.split('|')
+                    if (parts.size < 2) return@mapNotNull null
+                    val idx = parts[1].toIntOrNull()?.takeIf { it in TILE_EFFECTS.indices } ?: return@mapNotNull null
+                    parts[0] to (idx to parts.getOrNull(2)?.takeIf { it.startsWith("#") })
+                }
+                .toMap(),
             folderNames = (prefs[Keys.FOLDER_NAMES] ?: emptySet())
                 .mapNotNull { entry ->
                     val i = entry.indexOf('|')
@@ -650,6 +666,15 @@ class LauncherPrefs(private val context: Context) {
 
     suspend fun setDoubleTapLock(enabled: Boolean) {
         context.dataStore.edit { it[Keys.DOUBLE_TAP_LOCK] = enabled }
+    }
+
+    /** effect 0 (NONE) clears it. */
+    suspend fun setTileEffect(packageName: String, effect: Int, colorHex: String?) {
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.TILE_EFFECTS] ?: emptySet()).filterNot { it.startsWith("$packageName|") }.toMutableSet()
+            if (effect > 0) current += "$packageName|$effect" + (colorHex?.let { "|$it" } ?: "")
+            prefs[Keys.TILE_EFFECTS] = current
+        }
     }
 
     suspend fun setNotificationDots(enabled: Boolean) {

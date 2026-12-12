@@ -260,6 +260,8 @@ fun HexGrid(
     onDoubleTapBackground: () -> Unit = {},
     /** Slot apps (by key) that currently have notifications — shown as a dot on their tile. */
     badgedKeys: Set<String> = emptySet(),
+    /** Per-app tile effects (index, color) — see TILE_EFFECTS. */
+    tileEffects: Map<String, Pair<Int, String?>> = emptyMap(),
     onTapEmptySlot: (Int) -> Unit,
     onLaunch: (AppInfo) -> Unit,
     onOpenFolder: (Int, List<AppInfo>) -> Unit,
@@ -784,6 +786,8 @@ fun HexGrid(
                     isDragging = beingDragged,
                     folderName = folderNames[tile.index],
                     hasBadge = tile.apps.any { it.packageName in badgedKeys },
+                    effect = tile.apps.firstOrNull()?.let { tileEffects[it.packageName]?.first } ?: 0,
+                    effectColor = tile.apps.firstOrNull()?.let { tileEffects[it.packageName]?.second }?.let { runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(it)) }.getOrNull() },
                     colorHex = tile.apps.firstOrNull()?.let { tileColors[it.packageName] },
                     showIcon = showIcons,
                     iconSizePercent = iconSizePercent,
