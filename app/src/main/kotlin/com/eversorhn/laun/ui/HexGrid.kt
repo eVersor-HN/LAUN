@@ -219,6 +219,8 @@ fun HexGrid(
     /** ALIGN ASSIST for [freePositionMode]: a dragged tile snaps to the center line, to other
      *  tiles' rows/columns and to mirror positions of other tiles, for symmetric free layouts. */
     freeformAlign: Boolean = false,
+    /** FREEFORM without collision resolution — a dropped tile may sit on top of others. */
+    freeformOverlap: Boolean = false,
     /** When on (and free position mode is off), a drag can be released anywhere near a slot —
      *  not precisely on its own small hex hitbox — and it snaps to whichever slot's center is
      *  closest, same grid-aligned result as a normal drag, just far more forgiving to aim. */
@@ -578,7 +580,7 @@ fun HexGrid(
                 // changes, not on every recomposition. Without it, toggling Hide Empty Tiles
                 // didn't take effect until something else happened to change `tiles` too — a
                 // hidden tile stayed fully tappable, the exact thing the setting promises not to do.
-                .pointerInput(tiles, extraCells, isOpen, freePositionMode, freeformAlign, snapMode, freeTilePlacement, hideEmptyTiles, revealHiddenEmpty, doubleTapEnabled, layoutLocked) {
+                .pointerInput(tiles, extraCells, isOpen, freePositionMode, freeformAlign, freeformOverlap, snapMode, freeTilePlacement, hideEmptyTiles, revealHiddenEmpty, doubleTapEnabled, layoutLocked) {
                     val topDeadZonePx = with(density) { TOP_DEAD_ZONE_DP.dp.toPx() }
                     val dragSlopPx = with(density) { DRAG_SLOP_DP.dp.toPx() }
                     val swipeUpThresholdPx = with(density) { SWIPE_UP_THRESHOLD_DP.dp.toPx() }
@@ -777,7 +779,12 @@ fun HexGrid(
                                         )
                                         val others = tiles.filter { it.index != from }
                                             .map { Offset(it.centerXDp - it.widthDp.value / 2, it.centerYDp - it.heightDp.value / 2) }
-                                        val resolved = resolveFreePosition(candidateTopLeft, hexWDp, hexHDp, boxWDp, boxHDp, others)
+                                        // ALLOW OVERLAP: land exactly where dropped (only kept on screen);
+                                        // otherwise push it clear of the others as before.
+                                        val resolved = if (freeformOverlap) Offset(
+                                            candidateTopLeft.x.coerceIn(0f, max(0f, boxWDp - hexWDp)),
+                                            candidateTopLeft.y.coerceIn(0f, max(0f, boxHDp - hexHDp))
+                                        ) else resolveFreePosition(candidateTopLeft, hexWDp, hexHDp, boxWDp, boxHDp, others)
                                         onFreeformPositionChange(from, resolved)
                                     }
                                 } else {

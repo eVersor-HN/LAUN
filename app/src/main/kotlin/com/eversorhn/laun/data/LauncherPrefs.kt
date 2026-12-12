@@ -73,6 +73,8 @@ data class LauncherSettings(
     val freePositionMode: Boolean = false,
     /** ALIGN ASSIST inside FREEFORM: dragged tiles snap to the center line, to other tiles' rows/columns and to mirror positions — for symmetric free layouts. */
     val freeformAlign: Boolean = false,
+    /** FREEFORM without the no-overlap rule: tiles land exactly where dropped, even on top of each other. */
+    val freeformOverlap: Boolean = false,
     /** Explicit (x, y) in dp, top-left origin — only consulted while [freePositionMode] is on;
      *  a slot with no entry here still renders at its normal honeycomb position until dragged. */
     val freeformPositions: Map<Int, Pair<Float, Float>> = emptyMap(),
@@ -218,6 +220,7 @@ class LauncherPrefs(private val context: Context) {
         val CUSTOM_APP_NAMES = stringSetPreferencesKey("custom_app_names")
         val FREE_POSITION_MODE = booleanPreferencesKey("free_position_mode")
         val FREEFORM_ALIGN = booleanPreferencesKey("freeform_align")
+        val FREEFORM_OVERLAP = booleanPreferencesKey("freeform_overlap")
         val SNAP_MODE = booleanPreferencesKey("snap_mode")
         val FREE_TILE_PLACEMENT = booleanPreferencesKey("free_tile_placement")
         val FREEFORM_POSITIONS = stringSetPreferencesKey("freeform_positions")
@@ -296,6 +299,7 @@ class LauncherPrefs(private val context: Context) {
                 .toMap(),
             freePositionMode = prefs[Keys.FREE_POSITION_MODE] ?: false,
             freeformAlign = prefs[Keys.FREEFORM_ALIGN] ?: false,
+            freeformOverlap = prefs[Keys.FREEFORM_OVERLAP] ?: false,
             snapMode = prefs[Keys.SNAP_MODE] ?: false,
             freeTilePlacement = prefs[Keys.FREE_TILE_PLACEMENT] ?: false,
             freeformPositions = (prefs[Keys.FREEFORM_POSITIONS] ?: emptySet())
@@ -503,6 +507,7 @@ class LauncherPrefs(private val context: Context) {
             prefs.remove(Keys.BACKGROUND_COLOR)
             prefs[Keys.FREE_POSITION_MODE] = d.freePositionMode
             prefs[Keys.FREEFORM_ALIGN] = d.freeformAlign
+            prefs[Keys.FREEFORM_OVERLAP] = d.freeformOverlap
             prefs[Keys.SNAP_MODE] = d.snapMode
             prefs[Keys.FREE_TILE_PLACEMENT] = d.freeTilePlacement
             prefs[Keys.COLOR_MENU_DELAY_MS] = d.colorMenuDelayMs
@@ -570,6 +575,10 @@ class LauncherPrefs(private val context: Context) {
             }
             prefs[Keys.TILE_ICON_OVERRIDES] = current
         }
+    }
+
+    suspend fun setFreeformOverlap(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.FREEFORM_OVERLAP] = enabled }
     }
 
     suspend fun setFreeformAlign(enabled: Boolean) {

@@ -502,6 +502,7 @@ fun LauncherScreen(
             isOpen = isOpen,
             freePositionMode = settings.freePositionMode,
             freeformAlign = settings.freeformAlign,
+            freeformOverlap = settings.freeformOverlap,
             snapMode = settings.snapMode,
             freeTilePlacement = settings.freeTilePlacement,
             onVisibleSlotsChange = { main, rendered -> mainSlotIndices = main; renderedSlotIndices = rendered },
@@ -780,6 +781,8 @@ fun LauncherScreen(
             },
             freeformAlign = settings.freeformAlign,
             onFreeformAlignChange = { scope.launch { prefs.setFreeformAlign(it) } },
+            freeformOverlap = settings.freeformOverlap,
+            onFreeformOverlapChange = { scope.launch { prefs.setFreeformOverlap(it) } },
             onPlacementChange = { p ->
                 scope.launch {
                     prefs.setFreePositionMode(p == 3)

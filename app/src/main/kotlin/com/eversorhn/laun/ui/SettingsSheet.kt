@@ -88,6 +88,8 @@ fun SettingsSheet(
     onPlacementChange: (Int) -> Unit,
     freeformAlign: Boolean = false,
     onFreeformAlignChange: (Boolean) -> Unit = {},
+    freeformOverlap: Boolean = false,
+    onFreeformOverlapChange: (Boolean) -> Unit = {},
     tileSpacingDp: Int,
     onTileSpacingChange: (Int) -> Unit,
     marginTopDp: Int,
@@ -472,7 +474,8 @@ fun SettingsSheet(
                 text = when (placement) {
                     1 -> "DROP A TILE ANYWHERE NEAR A CELL — IT SNAPS TO THE CLOSEST ONE"
                     2 -> "DRAG A TILE ONTO ANY OPEN SPOT OF THE GRID, BEYOND YOUR CURRENT TILES"
-                    3 -> "DROP TILES ANYWHERE — NO GRID. TILES STILL WON'T OVERLAP"
+                    3 -> if (freeformOverlap) "DROP TILES ANYWHERE — NO GRID. TILES MAY OVERLAP; THE BIGGER ONE STAYS ON TOP"
+                         else "DROP TILES ANYWHERE — NO GRID. TILES STILL WON'T OVERLAP"
                     else -> "TILES SWAP PLACES ON THE HONEYCOMB"
                 },
                 color = LaunColors.dim,
@@ -481,8 +484,9 @@ fun SettingsSheet(
                 letterSpacing = 0.6.sp,
                 modifier = Modifier.padding(top = 12.dp)
             )
-            // A FREEFORM sub-option rather than a 5th placement, so the picker stays 2×2.
+            // FREEFORM sub-options rather than extra placements, so the picker stays 2×2.
             if (placement == 3) {
+                ToggleRow(label = "ALLOW OVERLAP", checked = freeformOverlap, onCheckedChange = onFreeformOverlapChange, modifier = Modifier.padding(top = 10.dp))
                 ToggleRow(label = "ALIGN ASSIST", checked = freeformAlign, onCheckedChange = onFreeformAlignChange, modifier = Modifier.padding(top = 10.dp))
                 Text(
                     text = "TILES SNAP TO THE CENTER LINE, TO THE SAME HEIGHT AS OTHER TILES AND TO MIRRORED SPOTS — FOR SYMMETRIC LAYOUTS",
