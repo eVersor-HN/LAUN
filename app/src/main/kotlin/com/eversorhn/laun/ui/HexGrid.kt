@@ -164,6 +164,33 @@ private fun resolveFreePosition(
     return Offset(pos.x.coerceIn(0f, maxX), pos.y.coerceIn(0f, maxY))
 }
 
+private class FreeSnap(val topLeft: Offset, val guideX: Float?, val guideY: Float?)
+
+/**
+ * ALIGN ASSIST: moves a free-position tile (top-left [candidateTopLeft], dp) onto the nearest
+ * alignment within [thresholdDp] on each axis — horizontally the box's center line, another
+ * tile's column, or the mirror of another tile across the center line (symmetric pairs);
+ * vertically the box's middle or another tile's row (same height). [otherCenters] are the other
+ * tiles' centers. Returns the snapped top-left plus the guide line(s) it locked to.
+ */
+private fun snapFreeform(
+    candidateTopLeft: Offset,
+    hexW: Float,
+    hexH: Float,
+    boxWDp: Float,
+    boxHDp: Float,
+    otherCenters: List<Offset>,
+    thresholdDp: Float = 14f
+): FreeSnap {
+    val cx = candidateTopLeft.x + hexW / 2
+    val cy = candidateTopLeft.y + hexH / 2
+    val xTargets = listOf(boxWDp / 2) + otherCenters.map { it.x } + otherCenters.map { boxWDp - it.x }
+    val yTargets = listOf(boxHDp / 2) + otherCenters.map { it.y }
+    val gx = xTargets.minByOrNull { abs(it - cx) }?.takeIf { abs(it - cx) <= thresholdDp }
+    val gy = yTargets.minByOrNull { abs(it - cy) }?.takeIf { abs(it - cy) <= thresholdDp }
+    return FreeSnap(Offset((gx ?: cx) - hexW / 2, (gy ?: cy) - hexH / 2), gx, gy)
+}
+
 /**
  * Symmetric honeycomb (always a complete hex-of-hexes, per RING_COUNTS), auto-shrinking the tile
  * size to fit the available space — a direct port of demo.html's layoutHexes()/hexSpiral(), plus
@@ -189,6 +216,9 @@ fun HexGrid(
      *  margin — instead of resolving through [onReorderSlots] at all. Tiles still can't end up
      *  close enough to overlap (see [resolveFreePosition]), which is the one constraint kept. */
     freePositionMode: Boolean = false,
+    /** ALIGN ASSIST for [freePositionMode]: a dragged tile snaps to the center line, to other
+     *  tiles' rows/columns and to mirror positions of other tiles, for symmetric free layouts. */
+    freeformAlign: Boolean = false,
     /** When on (and free position mode is off), a drag can be released anywhere near a slot —
      *  not precisely on its own small hex hitbox — and it snaps to whichever slot's center is
      *  closest, same grid-aligned result as a normal drag, just far more forgiving to aim. */
@@ -471,6 +501,9 @@ fun HexGrid(
         var dragSlot by remember { mutableStateOf<Int?>(null) }
         var dragTargetSlot by remember { mutableStateOf<Int?>(null) }
         var dragOffsetPx by remember { mutableStateOf(Offset.Zero) }
+        // ALIGN ASSIST: the vertical/horizontal guide (dp, in this box) the dragged tile is locked to.
+        var alignGuideX by remember { mutableStateOf<Float?>(null) }
+        var alignGuideY by remember { mutableStateOf<Float?>(null) }
         var downPos by remember { mutableStateOf(Offset.Zero) }
         var lastPointerPos by remember { mutableStateOf(Offset.Zero) }
         // Whether THIS gesture started on background — fixed for the gesture's whole lifetime,
@@ -545,7 +578,7 @@ fun HexGrid(
                 // changes, not on every recomposition. Without it, toggling Hide Empty Tiles
                 // didn't take effect until something else happened to change `tiles` too — a
                 // hidden tile stayed fully tappable, the exact thing the setting promises not to do.
-                .pointerInput(tiles, extraCells, isOpen, freePositionMode, snapMode, freeTilePlacement, hideEmptyTiles, revealHiddenEmpty, doubleTapEnabled, layoutLocked) {
+                .pointerInput(tiles, extraCells, isOpen, freePositionMode, freeformAlign, snapMode, freeTilePlacement, hideEmptyTiles, revealHiddenEmpty, doubleTapEnabled, layoutLocked) {
                     val topDeadZonePx = with(density) { TOP_DEAD_ZONE_DP.dp.toPx() }
                     val dragSlopPx = with(density) { DRAG_SLOP_DP.dp.toPx() }
                     val swipeUpThresholdPx = with(density) { SWIPE_UP_THRESHOLD_DP.dp.toPx() }
@@ -693,7 +726,29 @@ fun HexGrid(
                                 }
 
                                 if (isDragging) {
-                                    dragOffsetPx = Offset(change.position.x - downPos.x, change.position.y - downPos.y)
+                                    var off = Offset(change.position.x - downPos.x, change.position.y - downPos.y)
+                                    // ALIGN ASSIST: pull the dragged tile onto the screen's center
+                                    // line, onto the same row/column as another tile, or onto the
+                                    // mirror image of another tile — and show the guide it locked to.
+                                    val original = if (freePositionMode && freeformAlign) tiles.firstOrNull { it.index == dragSlot } else null
+                                    if (original != null) {
+                                        val wDp = original.widthDp.value
+                                        val hDp = original.heightDp.value
+                                        val baseX = original.centerXDp - wDp / 2
+                                        val baseY = original.centerYDp - hDp / 2
+                                        val snap = snapFreeform(
+                                            Offset(baseX + with(density) { off.x.toDp().value }, baseY + with(density) { off.y.toDp().value }),
+                                            wDp, hDp, boxWDp, boxHDp,
+                                            tiles.filter { it.index != dragSlot }.map { Offset(it.centerXDp, it.centerYDp) }
+                                        )
+                                        off = Offset(
+                                            with(density) { (snap.topLeft.x - baseX).dp.toPx() },
+                                            with(density) { (snap.topLeft.y - baseY).dp.toPx() }
+                                        )
+                                        alignGuideX = snap.guideX
+                                        alignGuideY = snap.guideY
+                                    }
+                                    dragOffsetPx = off
                                     // Free-position mode has no discrete drop targets — the tile
                                     // just follows the finger and lands wherever it's released.
                                     dragTargetSlot = when {
@@ -777,10 +832,25 @@ fun HexGrid(
                             dragSlot = null
                             dragTargetSlot = null
                             dragOffsetPx = Offset.Zero
+                            alignGuideX = null
+                            alignGuideY = null
                         }
                     }
                 }
         ) {
+            // ALIGN ASSIST guides — only while a free-position drag is locked onto something.
+            if (isDragging && (alignGuideX != null || alignGuideY != null)) {
+                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                    val guide = LaunColors.fg.copy(alpha = 0.35f)
+                    val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx()))
+                    alignGuideX?.let { x ->
+                        drawLine(guide, Offset(x.dp.toPx(), 0f), Offset(x.dp.toPx(), size.height), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+                    }
+                    alignGuideY?.let { y ->
+                        drawLine(guide, Offset(0f, y.dp.toPx()), Offset(size.width, y.dp.toPx()), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+                    }
+                }
+            }
             tiles.forEach { tile ->
                 val beingDragged = isDragging && tile.index == dragSlot
                 // An idle empty slot stays undrawn (still tappable — see onTapEmptySlot below,

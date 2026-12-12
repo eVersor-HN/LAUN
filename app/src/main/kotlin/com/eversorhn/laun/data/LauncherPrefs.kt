@@ -71,6 +71,8 @@ data class LauncherSettings(
      *  that stays enforced even in this mode. Always among exactly the current COUNT tiles, same as
      *  the normal honeycomb — this only changes how they're arranged, never how many there are. */
     val freePositionMode: Boolean = false,
+    /** ALIGN ASSIST inside FREEFORM: dragged tiles snap to the center line, to other tiles' rows/columns and to mirror positions — for symmetric free layouts. */
+    val freeformAlign: Boolean = false,
     /** Explicit (x, y) in dp, top-left origin — only consulted while [freePositionMode] is on;
      *  a slot with no entry here still renders at its normal honeycomb position until dragged. */
     val freeformPositions: Map<Int, Pair<Float, Float>> = emptyMap(),
@@ -136,7 +138,7 @@ data class LauncherSettings(
 
 /** Idle effects a single tile can carry while the grid is open — index is what's persisted, so
  *  new entries are only ever appended. 0 = none. */
-val TILE_EFFECTS = listOf("NONE", "PULSE", "NEON", "SCAN", "ORBIT", "FLICKER", "HEARTBEAT")
+val TILE_EFFECTS = listOf("NONE", "PULSE", "NEON", "SCAN", "ORBIT", "FLICKER", "HEARTBEAT", "GLITCH")
 
 /** Long-press delays (press-down to menu), ms. */
 const val MIN_MENU_DELAY_MS = 400
@@ -151,7 +153,7 @@ const val MAX_CUSTOM_APP_NAME_LENGTH = 24
 val REVEAL_ANIMATIONS = listOf(
     "VOLTAGE SURGE", "SIGNAL LOCK-ON", "DATA PACKET PING", "SERVO LOCK ROTATE", "QUANTUM FLICKER",
     "HOLO SCANLINE", "IRIS APERTURE", "WIREFRAME BUILD", "PIXEL DECODE", "GLITCH SLICE",
-    "SHUTTER BLINDS", "HEX PULSE", "GYRO SPIN", "DEPLOY DROP"
+    "SHUTTER BLINDS", "HEX PULSE", "GYRO SPIN", "DEPLOY DROP", "RADAR WIPE"
 )
 
 /** Selectable animated backgrounds, rendered behind the grid — index into this list is persisted,
@@ -215,6 +217,7 @@ class LauncherPrefs(private val context: Context) {
         val SLOT_APPS = stringSetPreferencesKey("slot_apps")
         val CUSTOM_APP_NAMES = stringSetPreferencesKey("custom_app_names")
         val FREE_POSITION_MODE = booleanPreferencesKey("free_position_mode")
+        val FREEFORM_ALIGN = booleanPreferencesKey("freeform_align")
         val SNAP_MODE = booleanPreferencesKey("snap_mode")
         val FREE_TILE_PLACEMENT = booleanPreferencesKey("free_tile_placement")
         val FREEFORM_POSITIONS = stringSetPreferencesKey("freeform_positions")
@@ -292,6 +295,7 @@ class LauncherPrefs(private val context: Context) {
                 }
                 .toMap(),
             freePositionMode = prefs[Keys.FREE_POSITION_MODE] ?: false,
+            freeformAlign = prefs[Keys.FREEFORM_ALIGN] ?: false,
             snapMode = prefs[Keys.SNAP_MODE] ?: false,
             freeTilePlacement = prefs[Keys.FREE_TILE_PLACEMENT] ?: false,
             freeformPositions = (prefs[Keys.FREEFORM_POSITIONS] ?: emptySet())
@@ -498,6 +502,7 @@ class LauncherPrefs(private val context: Context) {
             prefs[Keys.BACKGROUND_EFFECT_SIZE] = d.backgroundEffectSize
             prefs.remove(Keys.BACKGROUND_COLOR)
             prefs[Keys.FREE_POSITION_MODE] = d.freePositionMode
+            prefs[Keys.FREEFORM_ALIGN] = d.freeformAlign
             prefs[Keys.SNAP_MODE] = d.snapMode
             prefs[Keys.FREE_TILE_PLACEMENT] = d.freeTilePlacement
             prefs[Keys.COLOR_MENU_DELAY_MS] = d.colorMenuDelayMs
@@ -565,6 +570,10 @@ class LauncherPrefs(private val context: Context) {
             }
             prefs[Keys.TILE_ICON_OVERRIDES] = current
         }
+    }
+
+    suspend fun setFreeformAlign(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.FREEFORM_ALIGN] = enabled }
     }
 
     suspend fun setFreePositionMode(enabled: Boolean) {

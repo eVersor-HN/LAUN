@@ -112,9 +112,8 @@ fun OptionPickerSheet(
                                     .padding(vertical = 12.dp, horizontal = 6.dp)
                             )
                         }
-                        if (rowOptions.size == 1) {
-                            androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
-                        }
+                        // A lone option (odd group) spans the full row instead of leaving a gap
+                        // next to it — keep option counts even; this is only the fallback.
                     }
                 }
                 }

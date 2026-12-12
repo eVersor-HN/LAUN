@@ -501,6 +501,7 @@ fun LauncherScreen(
             animationSpeed = liveAnimationSpeed,
             isOpen = isOpen,
             freePositionMode = settings.freePositionMode,
+            freeformAlign = settings.freeformAlign,
             snapMode = settings.snapMode,
             freeTilePlacement = settings.freeTilePlacement,
             onVisibleSlotsChange = { main, rendered -> mainSlotIndices = main; renderedSlotIndices = rendered },
@@ -777,6 +778,8 @@ fun LauncherScreen(
                 settings.snapMode -> 1
                 else -> 0
             },
+            freeformAlign = settings.freeformAlign,
+            onFreeformAlignChange = { scope.launch { prefs.setFreeformAlign(it) } },
             onPlacementChange = { p ->
                 scope.launch {
                     prefs.setFreePositionMode(p == 3)

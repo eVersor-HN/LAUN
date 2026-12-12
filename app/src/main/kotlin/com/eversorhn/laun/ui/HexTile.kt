@@ -85,6 +85,7 @@ private const val ANIM_SHUTTER_BLINDS = 10
 private const val ANIM_HEX_PULSE = 11
 private const val ANIM_GYRO_SPIN = 12
 private const val ANIM_DEPLOY_DROP = 13
+private const val ANIM_RADAR_WIPE = 14
 
 /**
  * Compose scales every tween by the system's "Animator duration scale" (Developer options) — at
@@ -105,7 +106,7 @@ private const val RENDER_SCALE = 0.9f
  *  than purely as a graphicsLayer transform — these get a [Modifier.drawWithContent] on the tile. */
 private val DRAW_PHASE_REVEALS = setOf(
     ANIM_HOLO_SCANLINE, ANIM_IRIS_APERTURE, ANIM_WIREFRAME_BUILD, ANIM_PIXEL_DECODE,
-    ANIM_GLITCH_SLICE, ANIM_SHUTTER_BLINDS, ANIM_HEX_PULSE
+    ANIM_GLITCH_SLICE, ANIM_SHUTTER_BLINDS, ANIM_HEX_PULSE, ANIM_RADAR_WIPE
 )
 
 /** Pointy-top hexagon, matching demo.html's clip-path: polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%). */
@@ -156,7 +157,7 @@ private fun mainAlpha(revealAnimation: Int, isOpen: Boolean, t: Float): Float {
             alpha
         }
         // Revealed by clipping in the draw phase, so the layer itself is fully opaque throughout.
-        ANIM_HOLO_SCANLINE, ANIM_IRIS_APERTURE, ANIM_PIXEL_DECODE, ANIM_SHUTTER_BLINDS -> 1f
+        ANIM_HOLO_SCANLINE, ANIM_IRIS_APERTURE, ANIM_PIXEL_DECODE, ANIM_SHUTTER_BLINDS, ANIM_RADAR_WIPE -> 1f
         // Outline draws first, the face fades in underneath it during the second half.
         ANIM_WIREFRAME_BUILD -> ((t - 0.4f) / 0.5f).coerceIn(0f, 1f)
         // Slices are visible almost immediately; what animates is their misalignment settling.
@@ -170,7 +171,7 @@ private fun mainScale(revealAnimation: Int, isOpen: Boolean, t: Float, rawProgre
     return when (revealAnimation) {
         ANIM_SIGNAL_LOCK_ON, ANIM_QUANTUM_FLICKER,
         ANIM_HOLO_SCANLINE, ANIM_IRIS_APERTURE, ANIM_WIREFRAME_BUILD,
-        ANIM_PIXEL_DECODE, ANIM_GLITCH_SLICE, ANIM_SHUTTER_BLINDS -> RENDER_SCALE
+        ANIM_PIXEL_DECODE, ANIM_GLITCH_SLICE, ANIM_SHUTTER_BLINDS, ANIM_RADAR_WIPE -> RENDER_SCALE
         // Comes in oversized and "lands" — the overshooting easing dips it briefly below rest size
         // right at touchdown, which reads as the impact.
         ANIM_DEPLOY_DROP -> lerp(1.3f, RENDER_SCALE, rawProgress.coerceAtMost(1.15f))
@@ -407,6 +408,28 @@ private fun ContentDrawScope.drawReveal(kind: Int, t: Float, cache: RevealDrawCa
                 drawPath(cache.scratch, fg.copy(alpha = (1f - p) * 0.85f), style = if (k == 0) cache.stroke else cache.strokeThin)
             }
         }
+        ANIM_RADAR_WIPE -> {
+            // A radar sweep: the tile appears behind a clockwise beam turning once from 12 o'clock
+            // around its center, with a bright leading edge and a short fading afterglow.
+            val sweep = 360f * t
+            val r = maxOf(w, h)
+            val oval = androidx.compose.ui.geometry.Rect(cx - r, cy - r, cx + r, cy + r)
+            cache.scratch.reset()
+            cache.scratch.moveTo(cx, cy)
+            cache.scratch.arcTo(oval, -90f, sweep, forceMoveTo = false)
+            cache.scratch.close()
+            clipPath(cache.scratch) { this@drawReveal.drawContent() }
+            val a = Math.toRadians((sweep - 90f).toDouble())
+            val edge = Offset(cx + r * kotlin.math.cos(a).toFloat(), cy + r * kotlin.math.sin(a).toFloat())
+            clipPath(cache.hex) {
+                for (k in 1..3) {
+                    val ak = Math.toRadians((sweep - 90f - k * 7f).toDouble())
+                    drawLine(fg.copy(alpha = 0.22f / k * endFade), Offset(cx, cy),
+                        Offset(cx + r * kotlin.math.cos(ak).toFloat(), cy + r * kotlin.math.sin(ak).toFloat()), strokeWidth = 2f * density)
+                }
+                drawLine(fg.copy(alpha = 0.95f * endFade), Offset(cx, cy), edge, strokeWidth = 1.5f * density)
+            }
+        }
         else -> drawContent()
     }
 }
@@ -445,7 +468,7 @@ internal fun HexTile(
         ANIM_SERVO_LOCK_ROTATE, ANIM_GYRO_SPIN -> EASING_SERVO_LOCK_ROTATE
         // Keyframe-driven reveals want an unwarped 0..1 so their own curves stay as authored.
         ANIM_QUANTUM_FLICKER, ANIM_WIREFRAME_BUILD, ANIM_PIXEL_DECODE, ANIM_SHUTTER_BLINDS -> LinearEasing
-        ANIM_HOLO_SCANLINE, ANIM_IRIS_APERTURE -> EASING_SMOOTH
+        ANIM_HOLO_SCANLINE, ANIM_IRIS_APERTURE, ANIM_RADAR_WIPE -> EASING_SMOOTH
         else -> EASING_VOLTAGE_SURGE
     }
     // Whether the previous run of the effect below was an "open" — plain holder, not state, so
@@ -819,6 +842,20 @@ private fun ContentDrawScope.drawTileEffect(kind: Int, t: Float, color: Color, r
             }
             val beatGlow = maxOf(0f, 1f - p / 0.12f) + maxOf(0f, 1f - kotlin.math.abs(p - 0.18f) / 0.12f)
             glow(0.3f + 0.7f * beatGlow.coerceAtMost(1f))
+        }
+        7 -> { // GLITCH — a calm outline that tears at random moments: offset copies jump sideways
+            ring(RENDER_SCALE, 0.45f, 1.5f * dp)
+            val slot = (t * 40).toInt()
+            if (cellNoise(slot, 11, seed) > 0.72f) {
+                val dx = (cellNoise(slot, 12, seed) - 0.5f) * 14f * dp
+                translate(left = dx) { ring(RENDER_SCALE, 0.9f, 2f * dp) }
+                translate(left = -dx * 0.6f) { ring(RENDER_SCALE, 0.5f, 1.5f * dp) }
+                // One torn scanline band through the face.
+                val y = h * (0.2f + 0.6f * cellNoise(slot, 13, seed))
+                clipPath(cache.hex) {
+                    drawRect(color.copy(alpha = 0.35f * reveal), topLeft = Offset(dx, y), size = Size(w, 3f * dp))
+                }
+            }
         }
     }
 }

@@ -86,6 +86,8 @@ fun SettingsSheet(
     didShrinkToFit: Boolean,
     placement: Int,
     onPlacementChange: (Int) -> Unit,
+    freeformAlign: Boolean = false,
+    onFreeformAlignChange: (Boolean) -> Unit = {},
     tileSpacingDp: Int,
     onTileSpacingChange: (Int) -> Unit,
     marginTopDp: Int,
@@ -479,6 +481,18 @@ fun SettingsSheet(
                 letterSpacing = 0.6.sp,
                 modifier = Modifier.padding(top = 12.dp)
             )
+            // A FREEFORM sub-option rather than a 5th placement, so the picker stays 2×2.
+            if (placement == 3) {
+                ToggleRow(label = "ALIGN ASSIST", checked = freeformAlign, onCheckedChange = onFreeformAlignChange, modifier = Modifier.padding(top = 10.dp))
+                Text(
+                    text = "TILES SNAP TO THE CENTER LINE, TO THE SAME HEIGHT AS OTHER TILES AND TO MIRRORED SPOTS — FOR SYMMETRIC LAYOUTS",
+                    color = LaunColors.dim,
+                    fontFamily = MonoFontFamily,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.6.sp,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
         }
     }
 
