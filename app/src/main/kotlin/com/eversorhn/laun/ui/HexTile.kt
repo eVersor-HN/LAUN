@@ -512,18 +512,23 @@ internal fun HexTile(
     // TILE EFFECT (per app, tile menu → EFFECT): an idle animation drawn over the tile while the
     // grid is open. The clock only exists for tiles that have an effect and only while open, so
     // effect-free tiles cost nothing.
+    // Driven straight off the frame clock, not rememberInfiniteTransition: with Android's
+    // animation scales at 0 (developer options / "remove animations") an infinite transition
+    // freezes on its first frame, so every effect showed only a static glow. The user picked the
+    // effect explicitly, so it runs regardless — same as the animated wallpapers.
     val effectModifier = if (effect > 0 && isOpen) {
-        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "tileEffect")
-        val phase = transition.animateFloat(
-            initialValue = 0f, targetValue = 1f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(tween(4800, easing = LinearEasing)),
-            label = "tileEffectPhase"
-        )
+        val phase = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        LaunchedEffect(Unit) {
+            val start = androidx.compose.runtime.withFrameMillis { it }
+            while (true) {
+                androidx.compose.runtime.withFrameMillis { now -> phase.floatValue = ((now - start) % 4800L) / 4800f }
+            }
+        }
         val effectCache = remember { RevealDrawCache() }
         val color = effectColor ?: tileColor ?: LaunColors.fg
         Modifier.drawWithContent {
             drawContent()
-            drawTileEffect(effect, phase.value, color, progress.value.coerceIn(0f, 1f), effectCache, tile.index)
+            drawTileEffect(effect, phase.floatValue, color, progress.value.coerceIn(0f, 1f), effectCache, tile.index)
         }
     } else Modifier
     val revealDrawModifier = if (revealAnimation in DRAW_PHASE_REVEALS) {
