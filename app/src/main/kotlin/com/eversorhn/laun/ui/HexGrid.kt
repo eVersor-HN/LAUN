@@ -315,6 +315,8 @@ fun HexGrid(
     onReorderSlots: (from: Int, to: Int) -> Unit,
     onFreeformPositionChange: (index: Int, position: Offset) -> Unit = { _, _ -> },
     onShrinkToFitChange: (Boolean) -> Unit = {},
+    /** PINCH TO RESIZE: two fingers on the open grid change SIZE live (dp). */
+    onPinchSize: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (count <= 0) return
@@ -326,6 +328,8 @@ fun HexGrid(
         val boxHDp = maxHeight.value
         val n = count
 
+        // Read at pinch start without restarting the pinch detector on every size change.
+        val currentHexSize = androidx.compose.runtime.rememberUpdatedState(hexSizeDp)
         val layoutResult = remember(
             slotContents, n, hexSizeDp, availWDp, availHDp, freePositionMode, freeformPositions, boxWDp, boxHDp,
             tileSizeOverrides, freeTilePlacement, tileSpacingDp, marginTopDp, marginStartDp
@@ -612,6 +616,24 @@ fun HexGrid(
                 // changes, not on every recomposition. Without it, toggling Hide Empty Tiles
                 // didn't take effect until something else happened to change `tiles` too — a
                 // hidden tile stayed fully tappable, the exact thing the setting promises not to do.
+                .pointerInput(isOpen) {
+                    if (!isOpen) return@pointerInput
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var startDist = 0f
+                        var startSize = 0
+                        while (true) {
+                            val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                            val down = ev.changes.filter { it.pressed }
+                            if (down.isEmpty()) break
+                            if (down.size >= 2) {
+                                val d = (down[0].position - down[1].position).getDistance()
+                                if (startDist == 0f) { startDist = d.coerceAtLeast(1f); startSize = currentHexSize.value }
+                                else onPinchSize((startSize * (d / startDist)).roundToInt().coerceIn(60, 170))
+                            }
+                        }
+                    }
+                }
                 .pointerInput(tiles, extraCells, isOpen, freePositionMode, freeformAlign, freeformOverlap, snapMode, freeTilePlacement, hideEmptyTiles, revealHiddenEmpty, doubleTapEnabled, layoutLocked, touchMagnifyPercent) {
                     val topDeadZonePx = with(density) { TOP_DEAD_ZONE_DP.dp.toPx() }
                     val dragSlopPx = with(density) { DRAG_SLOP_DP.dp.toPx() }
@@ -712,9 +734,13 @@ fun HexGrid(
                         // every gesture after that one (including the next long-press) would never
                         // fire again until something else happened to force this whole block to
                         // restart.
+                        var multiTouch = false
                         try {
                             while (true) {
                                 val event = awaitPointerEvent()
+                                // PINCH TO RESIZE owns two-finger gestures: no tap, drag or menu from them.
+                                if (event.changes.count { it.pressed } >= 2) { multiTouch = true; pressActive = false; activeSlot = null }
+                                if (multiTouch) { if (event.changes.none { it.pressed }) break else continue }
                                 val change = event.changes.firstOrNull() ?: break
                                 lastPointerPos = change.position
                                 lastUptime = change.uptimeMillis
@@ -804,6 +830,7 @@ fun HexGrid(
 
                                 if (change.changedToUp()) break
                             }
+                            if (multiTouch) return@awaitEachGesture
 
                             if (isDragging) {
                                 val from = dragSlot

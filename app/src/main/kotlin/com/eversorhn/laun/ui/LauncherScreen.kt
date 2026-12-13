@@ -507,6 +507,7 @@ fun LauncherScreen(
             slotContents = slotContents,
             count = liveHexCount,
             hexSizeDp = liveHexSizeDp,
+            onPinchSize = { if (!settings.layoutLocked) setLiveHexSizeDp(it) },
             tileColors = settings.tileColors,
             showIcons = settings.showAppIcons,
             iconSizePercent = liveIconSizePercent,
