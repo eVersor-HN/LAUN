@@ -1,7 +1,7 @@
 package com.eversorhn.laun.data
 
 /**
- * LAUN's own tile icon set — 300 monochrome glyphs in 10 categories, drawn in the same angular
+ * Launcher's own tile icon set — 300 monochrome glyphs in 10 categories, drawn in the same angular
  * vocabulary as the hex grid, selectable per tile as an alternative to the app's name text or its
  * real launcher icon (see [BUILTIN_ICON_PACK]).
  *
@@ -36,11 +36,11 @@ const val BUILTIN_ICON_VIEWPORT = 48f
 const val BUILTIN_ICON_STROKE = 3.2f
 
 /**
- * Sentinel "icon pack" id for LAUN's own set, stored in the same per-app override map real
+ * Sentinel "icon pack" id for Launcher's own set, stored in the same per-app override map real
  * installed icon packs use — it can never collide with a real one, since Android package names
  * can't contain a space.
  */
-const val BUILTIN_ICON_PACK = "LAUN BUILT-IN"
+const val BUILTIN_ICON_PACK = "Launcher BUILT-IN"
 
 val BUILTIN_ICON_CATEGORIES: List<String> = listOf(
     "Communication",

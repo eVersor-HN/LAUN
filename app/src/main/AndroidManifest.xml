@@ -24,7 +24,7 @@
     <!-- A launcher's whole job is to be available instantly, all the time — unlike an ordinary
          app it costs nothing while idle, and Doze/OEM background-app management killing it and
          forcing a full app-list reload on every return costs more battery than staying resident.
-         This just lets LAUN prompt for the exemption (see BatteryHintSheet); it's the user's call. -->
+         This just lets Launcher prompt for the exemption (see BatteryHintSheet); it's the user's call. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- FILL BY MOST USED (opt-in): usage access is granted by hand in Android settings. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
@@ -69,7 +69,7 @@
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <!-- Open or share a LAUN layout file (EXPORT LAYOUT) to import it, after a confirmation. -->
+            <!-- Open or share a Launcher layout file (EXPORT LAYOUT) to import it, after a confirmation. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <action android:name="android.intent.action.SEND" />

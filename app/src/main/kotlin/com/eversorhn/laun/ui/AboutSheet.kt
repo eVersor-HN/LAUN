@@ -23,7 +23,7 @@ import com.eversorhn.laun.ui.theme.HeadFontFamily
 import com.eversorhn.laun.ui.theme.LaunColors
 import com.eversorhn.laun.ui.theme.MonoFontFamily
 
-private const val REPO_URL = "https://github.com/eVersor-HN/LAUN"
+private const val REPO_URL = "https://github.com/eVersor-HN/Launcher"
 
 @Composable
 fun AboutSheet(immersiveEnabled: Boolean, onDismiss: () -> Unit) {

@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
     // Compose a signal to reset regardless of which path "coming home" took.
     private var homeResetSignal by mutableIntStateOf(0)
 
-    // A layout file opened with or shared to LAUN (file manager, messenger, adb). Read right away —
+    // A layout file opened with or shared to Launcher (file manager, messenger, adb). Read right away —
     // the read grant only lasts while this intent is being handled — then confirmed in LauncherScreen.
     private var pendingImportJson by mutableStateOf<String?>(null)
 
@@ -52,8 +52,8 @@ class MainActivity : ComponentActivity() {
             val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { contentResolver.openInputStream(uri ?: return@runCatching null)?.use { it.readBytes().decodeToString() } }.getOrNull()
             }
-            if (text != null && text.contains("\"laun_backup\"")) pendingImportJson = text
-            else android.widget.Toast.makeText(this@MainActivity, "NOT A LAUN LAYOUT FILE", android.widget.Toast.LENGTH_SHORT).show()
+            if (text != null && (text.contains("\"launcher_backup\"") || text.contains("\"laun_backup\""))) pendingImportJson = text
+            else android.widget.Toast.makeText(this@MainActivity, "NOT A Launcher LAYOUT FILE", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 

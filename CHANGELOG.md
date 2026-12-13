@@ -71,9 +71,9 @@ NEW
 - Tile effects: long-press a tile, lift, then EFFECT — PULSE, NEON, SCAN, ORBIT, FLICKER or
   HEARTBEAT, each with its own effect color (or the tile's color). Applies live; effects only
   animate while the grid is open and cost nothing on tiles without one.
-- Open a layout file to import it: LAUN now opens LAUN layout files (from EXPORT LAYOUT) straight
+- Open a layout file to import it: Launcher now opens Launcher layout files (from EXPORT LAYOUT) straight
   from a file manager or via Share — for example to move a home screen from one phone to another.
-  It asks once before replacing anything and rejects files that aren't LAUN layouts.
+  It asks once before replacing anything and rejects files that aren't Launcher layouts.
 
 ## 0.8.1 — 2026-12-12
 
@@ -81,7 +81,7 @@ NEW
 
 - Swipe down anywhere on the home screen to open your notifications.
 - App shortcuts: long-press a tile and the app's own shortcuts ("New tab", "Incognito tab", …)
-  sit at the top of its menu. Android only provides them while LAUN is the default launcher.
+  sit at the top of its menu. Android only provides them while Launcher is the default launcher.
 - Work profile & Private Space: apps from every profile now appear (with Android's profile badge),
   launch in their own profile, and APP INFO / UNINSTALL target the right one. The app list now
   comes from Android's launcher API, which also picked up apps the old list missed.
@@ -111,7 +111,7 @@ NEW
   a scan line that tags nodes. Prototypes: neurolinks-demo.html.
 - Every animated background rebuilt: sizes in dp (they were raw pixels and looked tiny on sharp
   screens), time-based motion (same speed at 60 and 120 Hz), additive glow, depth layers and a
-  vignette. Frame rate capped near 60 fps on 120/144 Hz panels; the clock stops while LAUN is
+  vignette. Frame rate capped near 60 fps on 120/144 Hz panels; the clock stops while Launcher is
   not visible.
 - QUICK START: one tap fills the grid with your apps (alphabetical, reading order). Also in
   Settings → GRID for empty tiles. A brand-new, empty home screen explains the gestures.
@@ -141,7 +141,7 @@ CHANGED
 
 FIXED
 
-- LAUN no longer overwrites your system and lock-screen wallpaper with black on first launch —
+- Launcher no longer overwrites your system and lock-screen wallpaper with black on first launch —
   only when OLED BLACK is picked.
 - Back gesture works along the whole edge; a sideways swipe never opens search.
 - A tap in the gap between hexes hits the nearest tile instead of opening search.
@@ -156,10 +156,10 @@ FIXED
 
 NEW
 
-- LAUN now ships its own tile icon set: 300 monochrome glyphs across 10 categories (Communication,
+- Launcher now ships its own tile icon set: 300 monochrome glyphs across 10 categories (Communication,
   Social, Games, Files & Storage, Gallery & Photo, Music & Audio, Video & Streaming, Productivity,
   Finance & Shopping, Utilities & System), drawn in the same angular vocabulary as the hex grid.
-  Long-press a tile, choose CHOOSE ICON, and LAUN ICONS now sits above your installed icon packs
+  Long-press a tile, choose CHOOSE ICON, and Launcher ICONS now sits above your installed icon packs
   as a source. The picker groups the set by category and searches by icon name or category.
 - A built-in glyph takes the tile's own accent color, so it follows whatever color that tile is
   tagged with instead of always being white. It replaces the tile's name text the same way an
@@ -247,8 +247,8 @@ FASTER / LEANER
 
 - Fixed the real cause of the edge-swipe glitch (tiles flashing/disappearing) reported on a
   left/right swipe: confirmed on-device via logcat that Android's own system gesture-navigation
-  monitor was stealing the touch sequence away from LAUN mid-swipe to run its own back-gesture
-  animation. LAUN's screen now explicitly excludes itself from that interception
+  monitor was stealing the touch sequence away from Launcher mid-swipe to run its own back-gesture
+  animation. Launcher's screen now explicitly excludes itself from that interception
   (`View.systemGestureExclusionRects`), so its own swipe handling always gets the whole gesture,
   uninterrupted.
 - Fixed: even once the glitch above was gone, a left/right swipe could still highlight — and on
@@ -258,7 +258,7 @@ FASTER / LEANER
   position with the Android status bar flashing in, before snapping back. Root cause: the grid's
   own layout was sized from the system status/navigation bars' live inset, and Android's home
   transition briefly shows those bars for a frame or two even in Fullscreen mode, regardless of
-  LAUN's own hide() request — reflowing every tile for that instant. Fullscreen mode now ignores
+  Launcher's own hide() request — reflowing every tile for that instant. Fullscreen mode now ignores
   system-bar insets entirely instead of reacting to their transient state during the transition.
   (The bottom edge itself can't be excluded the way left/right can — Android reserves the
   swipe-up-to-Home gesture so a launcher can never trap the user — so this fixes the visual glitch
@@ -266,7 +266,7 @@ FASTER / LEANER
 - Apps launch faster: removed a redundant PackageManager re-resolve that ran on every single tap
   (the launch target is now cached from the initial app-list load instead), and skipped Android's
   default ~300ms open-app transition animation.
-- New: on first run, if LAUN isn't already exempt from battery optimization, offers to request
+- New: on first run, if Launcher isn't already exempt from battery optimization, offers to request
   the exemption — some OEM battery managers kill a backgrounded launcher's process outright, which
   then has to fully reload the installed-app list next time it's brought back.
 
@@ -276,13 +276,13 @@ FASTER / LEANER
   if they were being pressed — a swipe that starts on background now never picks up a tile just
   because the finger crossed over it.
 - Fixed: on some devices, switching away and back (or even just an edge-swipe back gesture) can
-  restart LAUN's process from scratch rather than simply resuming it. When that happens, the
+  restart Launcher's process from scratch rather than simply resuming it. When that happens, the
   installed-app list takes a moment to reload, and every tile briefly rendered as empty before
   snapping to its real content once it finished — most visible with HIDE EMPTY TILES on, where it
   looked like every hidden slot flashing on before the real tiles caught up. The grid now stays
   blank for that brief moment instead of showing the wrong content and correcting itself, and the
   HIDE EMPTY TILES reveal-on-change flash no longer fires on that first frame either. Also widened
-  the set of configuration changes LAUN handles itself (density, font scale, locale, layout
+  the set of configuration changes Launcher handles itself (density, font scale, locale, layout
   direction) so a genuine system-level change is less likely to trigger this kind of restart in
   the first place.
 

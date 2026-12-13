@@ -94,7 +94,7 @@ private const val ANIM_RADAR_WIPE = 14
  * 0 (a common "make the phone snappy" tweak) each reveal completes on its first frame, so only the
  * per-tile stagger (a plain delay, which isn't scaled) survived: tiles just popped in one after
  * another with no motion at all, regardless of ANIMATION SPEED. Confirmed on-device via logging.
- * The reveal is LAUN's own signature, and LAUN already has its own speed control (including
+ * The reveal is Launcher's own signature, and Launcher already has its own speed control (including
  * INSTANT), so the reveal animates under a fixed scale of 1 and ANIMATION SPEED alone decides.
  */
 private val UnscaledMotion = object : MotionDurationScale {

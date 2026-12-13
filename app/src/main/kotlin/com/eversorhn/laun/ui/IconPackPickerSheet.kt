@@ -56,7 +56,7 @@ import com.eversorhn.laun.ui.theme.MonoFontFamily
 /**
  * Pick a replacement icon for one app's tile. Two sources, chosen in the same first step:
  *
- * - LAUN's own built-in set ([BUILTIN_ICONS]) — 300 monochrome glyphs in the app's own visual
+ * - Launcher's own built-in set ([BUILTIN_ICONS]) — 300 monochrome glyphs in the app's own visual
  *   language, always available, drawn as vectors in the tile's own accent color.
  * - Any icon pack the user already has installed — same discovery convention every other launcher
  *   uses, so no pack-specific code is needed (see [IconPackRepository]).
@@ -77,7 +77,7 @@ fun IconPackPickerSheet(
     val context = LocalContext.current
     val repository = remember { IconPackRepository(context) }
 
-    val builtinPack = remember { IconPackInfo(BUILTIN_ICON_PACK, "LAUN ICONS") }
+    val builtinPack = remember { IconPackInfo(BUILTIN_ICON_PACK, "Launcher ICONS") }
     var packs by remember { mutableStateOf<List<IconPackInfo>?>(null) }
     LaunchedEffect(Unit) { packs = repository.listInstalledPacks() }
 
@@ -186,7 +186,7 @@ fun IconPackPickerSheet(
                     }
                 }
 
-                // ---- step 2a: LAUN's own set ----
+                // ---- step 2a: Launcher's own set ----
                 pack.packageName == BUILTIN_ICON_PACK -> {
                     SearchField(query = query, onQueryChange = { query = it })
                     if (filteredBuiltin.isEmpty()) {
@@ -293,7 +293,7 @@ private fun BuiltinIconCell(icon: BuiltinIcon, selected: Boolean, onClick: () ->
     }
 }
 
-/** A selectable icon source in step 1 — LAUN's own set, or one installed pack. */
+/** A selectable icon source in step 1 — Launcher's own set, or one installed pack. */
 @Composable
 private fun SourceRow(label: String, detail: String?, onClick: () -> Unit) {
     Row(

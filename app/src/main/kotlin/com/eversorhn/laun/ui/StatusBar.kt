@@ -136,7 +136,7 @@ fun StatusBar(
         }
     }
 
-    // Both loops only run while LAUN is actually on screen — without this they'd keep ticking
+    // Both loops only run while Launcher is actually on screen — without this they'd keep ticking
     // forever in the background, since stopping the Activity doesn't destroy the Compose
     // coroutine scope that owns them. They're also gated on their element actually being shown:
     // a launcher is RESUMED for most of the phone's waking life, so a once-a-second clock tick

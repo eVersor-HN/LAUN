@@ -93,7 +93,7 @@ class InstalledAppsRepository(private val context: Context) {
     }
 
     /** App shortcuts ("New message", "Selfie", …). Android only hands these to the current
-     *  default launcher, so this is empty until LAUN is set as home. */
+     *  default launcher, so this is empty until Launcher is set as home. */
     fun shortcuts(app: AppInfo): List<ShortcutInfo> = runCatching {
         if (!launcherApps.hasShortcutHostPermission()) return emptyList()
         val query = LauncherApps.ShortcutQuery()

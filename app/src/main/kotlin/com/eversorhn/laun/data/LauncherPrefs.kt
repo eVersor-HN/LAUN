@@ -141,7 +141,7 @@ data class LauncherSettings(
     val hudShowDate: Boolean = false,
     /** Folder tile names by slot index. A folder without one shows "FOLDER" + its first app. */
     val folderNames: Map<Int, String> = emptyMap(),
-    /** Double-tap empty home screen to lock — opt-in, needs LAUN's accessibility service. */
+    /** Double-tap empty home screen to lock — opt-in, needs Launcher's accessibility service. */
     val doubleTapLock: Boolean = false,
     /** Dots on tiles of apps with notifications — opt-in, needs notification access. */
     val notificationDots: Boolean = false,
@@ -797,7 +797,7 @@ class LauncherPrefs(private val context: Context) {
     }
 
     /** Applies an icon pack to every app it has an icon for (null pack = remove all pack icons,
-     *  keeping LAUN's own built-in glyph choices). One write for the whole set. */
+     *  keeping Launcher's own built-in glyph choices). One write for the whole set. */
     suspend fun applyIconPackToAll(iconPackPackage: String?, matches: Map<String, String>) {
         context.dataStore.edit { prefs ->
             val current = (prefs[Keys.TILE_ICON_OVERRIDES] ?: emptySet())
@@ -833,7 +833,7 @@ class LauncherPrefs(private val context: Context) {
     suspend fun exportJson(): String {
         val prefs = context.dataStore.data.first()
         val root = org.json.JSONObject()
-        root.put("laun_backup", 1)
+        root.put("launcher_backup", 1)
         val values = org.json.JSONObject()
         prefs.asMap().forEach { (key, v) ->
             val o = org.json.JSONObject()
@@ -852,7 +852,7 @@ class LauncherPrefs(private val context: Context) {
 
     /** Replaces everything with a backup made by [exportJson]. Returns false for a bad file. */
     suspend fun importJson(json: String): Boolean {
-        val values = runCatching { org.json.JSONObject(json).takeIf { it.has("laun_backup") }?.getJSONObject("values") }.getOrNull() ?: return false
+        val values = runCatching { org.json.JSONObject(json).takeIf { it.has("launcher_backup") || it.has("laun_backup") }?.getJSONObject("values") }.getOrNull() ?: return false
         context.dataStore.edit { prefs ->
             prefs.clear()
             values.keys().forEach { name ->

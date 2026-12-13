@@ -2,9 +2,9 @@
 
 Minimal by default. Instant when you need it.
 
-**Download:** [latest APK (LAUN releases)](https://github.com/eVersor-HN/LAUN/releases/latest)
-— open the release, tap `LAUN-vX.Y.Z.apk`, install (allow "install unknown apps"
-for your browser), then pick LAUN as your home app.
+**Download:** [latest APK (Launcher releases)](https://github.com/eVersor-HN/Launcher/releases/latest)
+— open the release, tap `Launcher-vX.Y.Z.apk`, install (allow "install unknown apps"
+for your browser), then pick Launcher as your home app.
 
 LAUNCHER is a monochrome, cyberpunk-corpo Android application launcher. The
 screen stays completely empty until you act. One tap expands a full-screen
@@ -52,7 +52,7 @@ OFFICIAL SOURCE
 ------------------------------------------------------------
 
 Author: eVersor-HN
-Official repository: https://github.com/eVersor-HN/LAUN
+Official repository: https://github.com/eVersor-HN/Launcher
 
 ------------------------------------------------------------
 DOWNLOAD / INSTALL
@@ -114,8 +114,8 @@ BUILD FROM SOURCE
 Requirements: JDK 17, Android SDK (compileSdk/targetSdk 36, minSdk 26).
 
 ```
-git clone https://github.com/eVersor-HN/LAUN.git
-cd LAUN
+git clone https://github.com/eVersor-HN/Launcher.git
+cd Launcher
 ./gradlew assembleDebug
 ```
 

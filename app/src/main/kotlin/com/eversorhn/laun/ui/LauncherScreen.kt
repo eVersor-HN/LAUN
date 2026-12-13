@@ -100,7 +100,7 @@ fun LauncherScreen(
     prefs: LauncherPrefs,
     onImmersiveEnabledChange: (Boolean) -> Unit,
     resetSignal: Int = 0,
-    /** Layout JSON opened with / shared to LAUN, waiting for the user to confirm the import. */
+    /** Layout JSON opened with / shared to Launcher, waiting for the user to confirm the import. */
     pendingImport: String? = null,
     onPendingImportDone: () -> Unit = {}
 ) {
@@ -121,7 +121,7 @@ fun LauncherScreen(
         appsLoaded = true
     }
     // Icon overrides — either a drawable out of an installed icon pack's catalogue, or one of
-    // LAUN's own built-in glyphs — resolve to real bitmaps asynchronously, loaded once here per
+    // Launcher's own built-in glyphs — resolve to real bitmaps asynchronously, loaded once here per
     // override set and cached by package name, so every consumer downstream sees the swapped icon
     // the same way it already sees renamed labels.
     //
@@ -157,7 +157,7 @@ fun LauncherScreen(
         }
     }
 
-    // Installing/uninstalling an app while LAUN is running (the normal case — you background the
+    // Installing/uninstalling an app while Launcher is running (the normal case — you background the
     // launcher to go install something from the Play Store) must update the app-picker and any
     // slot referencing a now-gone package without needing the launcher process to restart.
     //
@@ -311,7 +311,7 @@ fun LauncherScreen(
     val (liveMainMenuDelayMs, setLiveMainMenuDelayMs) =
         rememberLiveSetting(settings.mainMenuDelayMs) { prefs.setMainMenuDelayMs(it) }
     val (liveIconSizePercent, setLiveIconSizePercent) = rememberLiveSetting(settings.iconSizePercent) { prefs.setIconSizePercent(it) }
-    // FRAME RATE above 60: ask the display for its fast mode while LAUN is on screen (otherwise
+    // FRAME RATE above 60: ask the display for its fast mode while Launcher is on screen (otherwise
     // the system decides, which on many phones means 60 Hz for a launcher).
     val activityForRate = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     LaunchedEffect(settings.animationFps) {
@@ -388,7 +388,7 @@ fun LauncherScreen(
         if (uri != null) reloadScope.launch {
             val json = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }.getOrNull() }
             val ok = json != null && prefs.importJson(json)
-            android.widget.Toast.makeText(context, if (ok) "LAYOUT IMPORTED" else "NOT A LAUN LAYOUT FILE", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(context, if (ok) "LAYOUT IMPORTED" else "NOT A Launcher LAYOUT FILE", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -771,7 +771,7 @@ fun LauncherScreen(
     }
 
     // AUTO-FILL: every empty grid cell gets the next not-yet-placed app, alphabetically — one
-    // tap instead of three per tile. Hidden apps and LAUN itself are skipped.
+    // tap instead of three per tile. Hidden apps and Launcher itself are skipped.
     fun fillEmptyTiles(byUsage: Boolean = false) {
         val emptyCells = slotReadingOrder((mainSlotIndices ?: (0 until liveHexCount).toList()).filter { slotContents[it].isNullOrEmpty() })
         val taken = settings.slotApps.values.flatten().toSet()
@@ -915,7 +915,7 @@ fun LauncherScreen(
             onHiddenAppsClick = { showHiddenApps = true },
             isDefaultLauncher = isDefaultLauncher(context),
             onSetDefaultLauncher = { requestDefaultLauncher(context) },
-            onExport = { exportLauncher.launch("laun-layout.json") },
+            onExport = { exportLauncher.launch("launcher-layout.json") },
             onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
             onFaqClick = { showFaq = true },
             onAboutClick = { showAbout = true },
@@ -933,7 +933,7 @@ fun LauncherScreen(
             onConfirm = {
                 scope.launch {
                     val ok = prefs.importJson(json)
-                    android.widget.Toast.makeText(context, if (ok) "LAYOUT IMPORTED" else "NOT A LAUN LAYOUT FILE", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, if (ok) "LAYOUT IMPORTED" else "NOT A Launcher LAYOUT FILE", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 onPendingImportDone()
             },

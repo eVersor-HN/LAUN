@@ -21,7 +21,7 @@ import com.eversorhn.laun.data.BUILTIN_ICON_VIEWPORT
 import com.eversorhn.laun.data.BuiltinIcon
 
 /**
- * Draws [com.eversorhn.laun.data.BUILTIN_ICONS] — LAUN's own tile glyph set. Each icon's `ops`
+ * Draws [com.eversorhn.laun.data.BUILTIN_ICONS] — Launcher's own tile glyph set. Each icon's `ops`
  * string is a tiny pre-flattened drawing program (see [BuiltinIcon] for the format); this parses it
  * once per icon into real [Path] objects and caches them, since the picker re-draws the same icons
  * on every scroll frame and a tile re-rasterizes its own icon whenever the override or its color

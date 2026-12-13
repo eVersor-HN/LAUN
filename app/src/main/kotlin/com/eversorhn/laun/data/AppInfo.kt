@@ -3,7 +3,7 @@ package com.eversorhn.laun.data
 import androidx.compose.ui.graphics.ImageBitmap
 
 data class AppInfo(
-    /** The app's identity everywhere in LAUN (slots, colors, names, hidden list): the plain
+    /** The app's identity everywhere in Launcher (slots, colors, names, hidden list): the plain
      *  package name for the user's own profile, "package@serial" for an app in another profile
      *  (work profile, Private Space) — the same app can be installed in both. */
     val packageName: String,

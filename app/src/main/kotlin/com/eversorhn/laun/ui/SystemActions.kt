@@ -31,7 +31,7 @@ import com.eversorhn.laun.ui.theme.MonoFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** True when LAUN is the current HOME app. */
+/** True when Launcher is the current HOME app. */
 internal fun isDefaultLauncher(context: Context): Boolean {
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
     val info = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
@@ -85,7 +85,7 @@ internal fun GlobalIconPackDialog(immersiveEnabled: Boolean, onPick: (String?) -
             when {
                 list == null -> Text("LOADING…", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, modifier = Modifier.padding(top = 14.dp))
                 list.isEmpty() -> Text(
-                    "NO ICON PACKS INSTALLED — ANY PACK FOR NOVA/LAWNCHAIR WORKS. LAUN'S OWN GLYPHS: TILE MENU → CHOOSE ICON",
+                    "NO ICON PACKS INSTALLED — ANY PACK FOR NOVA/LAWNCHAIR WORKS. Launcher'S OWN GLYPHS: TILE MENU → CHOOSE ICON",
                     color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 9.sp, letterSpacing = 0.6.sp, modifier = Modifier.padding(top = 14.dp)
                 )
                 else -> list.forEach { p -> DialogRow(p.label) { onPick(p.packageName) } }
@@ -155,7 +155,7 @@ internal fun openSettingsPage(context: Context, action: String) {
         .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
 }
 
-/** Yes/no question in LAUN's dialog style. */
+/** Yes/no question in Launcher's dialog style. */
 @Composable
 internal fun ConfirmDialog(title: String, text: String, confirmLabel: String, immersiveEnabled: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {

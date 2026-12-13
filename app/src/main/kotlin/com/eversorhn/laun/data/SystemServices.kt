@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /*
  * Opt-in system integrations. Each needs a permission the user grants by hand in Android's own
- * settings — LAUN never asks for them up front, only when the matching option is switched on,
+ * settings — Launcher never asks for them up front, only when the matching option is switched on,
  * with an explanation first.
  */
 

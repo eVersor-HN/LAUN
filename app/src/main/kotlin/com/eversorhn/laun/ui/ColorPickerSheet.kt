@@ -54,7 +54,7 @@ fun ColorPickerSheet(
     onResetIcon: () -> Unit,
     onEditApps: () -> Unit,
     onRename: () -> Unit,
-    /** The app's own shortcuts — Android only provides them while LAUN is the default launcher. */
+    /** The app's own shortcuts — Android only provides them while Launcher is the default launcher. */
     shortcuts: List<android.content.pm.ShortcutInfo> = emptyList(),
     onShortcut: (android.content.pm.ShortcutInfo) -> Unit = {},
     onAppInfo: () -> Unit = {},
