@@ -1,6 +1,10 @@
 package com.eversorhn.laun.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -11,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,6 +106,8 @@ private const val SWIPE_UP_THRESHOLD_DP = 72f
  *  swipe, only its cancel-glitch is fixed elsewhere) — once recognized, tiles it crosses must stop
  *  being selectable so it can never accidentally launch/open whatever it happens to slide over. */
 private const val SWIPE_SIDE_THRESHOLD_DP = 24f
+/** MAGNIFY UNDER FINGER: a press held longer than this before release is a slide to pick a tile, not a flick. */
+private const val MAGNIFY_SLIDE_MS = 350L
 
 /**
  * True point-in-hexagon test against the tile's actual rendered (scaled) shape — not its
@@ -209,6 +216,11 @@ fun HexGrid(
     tileColors: Map<String, String>,
     showIcons: Boolean,
     iconSizePercent: Int = 55,
+    /** MAGNIFY UNDER FINGER: percent the tile under a pressed, sliding finger grows by; 0 = off. */
+    touchMagnifyPercent: Int = 0,
+    showTileCodes: Boolean = true,
+    labelSizePercent: Int = 100,
+    magnifyEffect: Int = 1,
     revealAnimation: Int,
     animationSpeed: Int,
     isOpen: Boolean,
@@ -342,22 +354,39 @@ fun HexGrid(
             fun ok(f: IntArray) = f.size >= n && (required.isEmpty() || f.toHashSet().containsAll(required))
             var hexW = hexSizeDp.toFloat()
             var fit = fitting(hexW + spacing)
-            while (!ok(fit) && hexW > 20f) {
+            // REFLOW: a layout arranged for another screen shape (portrait arrangement on a landscape
+            // tablet, a narrower phone, a foldable's other screen) would have to shrink a lot to keep
+            // every tile at its own cell. Instead, if that would cost more than ~15% of SIZE, keep the
+            // tiles at full size and lay them out in the same reading order (top row first, left to
+            // right) over the cells that do fit — groups stay together, nothing shrinks or vanishes.
+            // The stored arrangement itself is untouched and comes back on the original screen.
+            var reflow: Map<Int, Int>? = null
+            if (!freePositionMode && !ok(fit) && required.size <= fit.size) {
+                var probeW = hexW
+                var probe = fit
+                while (!ok(probe) && probeW > 20f) { probeW -= 1f; probe = fitting(probeW + spacing) }
+                if (probeW < hexSizeDp * 0.85f) {
+                    val targets = slotReadingOrder(fit.take(required.size))
+                    reflow = slotReadingOrder(required.toList()).zip(targets).toMap()
+                }
+            }
+            while (reflow == null && !ok(fit) && hexW > 20f) {
                 hexW -= 1f
                 fit = fitting(hexW + spacing)
             }
             val pitchW = hexW + spacing
             val pitchH = pitchW / sqrt(3f) * 2f
             val hexH = hexW / sqrt(3f) * 2f
-            val main = fit.take(n)
-            val pinned = fit.drop(n).filter { slotContents[it]?.isNotEmpty() == true }
+            val main = reflow?.let { r -> slotReadingOrder(r.keys.toList()) } ?: fit.take(n)
+            val pinned = if (reflow != null) emptyList() else fit.drop(n).filter { slotContents[it]?.isNotEmpty() == true }
             val shown = main + pinned
 
             // Center the occupied shape's bounding box in the available area (all cells fit with
             // the lattice anchored at the center, so re-centering keeps them on screen).
             var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
             var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
-            main.forEach { i ->
+            main.forEach { s ->
+                val i = reflow?.get(s) ?: s
                 val x = LATTICE_X[i] * pitchW
                 val y = LATTICE_Y[i] * pitchW
                 minX = min(minX, x - pitchW / 2); maxX = max(maxX, x + pitchW / 2)
@@ -366,11 +395,11 @@ fun HexGrid(
             if (main.isEmpty()) { minX = 0f; maxX = 0f; minY = 0f; maxY = 0f }
             val offsetX = marginStartDp + availWDp / 2 - (minX + maxX) / 2
             val offsetY = marginTopDp + availHDp / 2 - (minY + maxY) / 2
-            val maxDist = main.maxOfOrNull { i -> hypot(LATTICE_X[i] * pitchW, LATTICE_Y[i] * pitchW) }?.takeIf { it > 0f } ?: 1f
+            val maxDist = main.maxOfOrNull { s -> val i = reflow?.get(s) ?: s; hypot(LATTICE_X[i] * pitchW, LATTICE_Y[i] * pitchW) }?.takeIf { it > 0f } ?: 1f
 
-            fun cell(i: Int, apps: List<AppInfo>, delay: Boolean) = TileLayout(
+            fun cell(s: Int, apps: List<AppInfo>, delay: Boolean, i: Int = reflow?.get(s) ?: s) = TileLayout(
                 apps = apps,
-                index = i,
+                index = s,
                 centerXDp = offsetX + LATTICE_X[i] * pitchW,
                 centerYDp = offsetY + LATTICE_Y[i] * pitchW,
                 widthDp = hexW.dp,
@@ -516,6 +545,9 @@ fun HexGrid(
         // target could pop Settings open mid-drag — this flag scopes the "background press" fast
         // path to presses that were actually ON background from the start.
         var pressStartedOnBackground by remember { mutableStateOf(false) }
+        // MAGNIFY UNDER FINGER: the press has slid off the tile it started on — from then on it is a
+        // selection slide, so a pause on a tile must not arm the long-press (menu / drag).
+        var slidOffStart by remember { mutableStateOf(false) }
 
         // awaitPointerEvent() only works inside AwaitPointerEventScope's restricted suspension —
         // it can't be raced against a concurrent delay() from inside awaitEachGesture (launching a
@@ -546,7 +578,7 @@ fun HexGrid(
                     if (pressActive && maxUpDist <= swipeUpPx && maxDownDist <= swipeUpPx) onLongPressBackground()
                 } else {
                     delay(colorMenuDelayMs.toLong().coerceAtLeast(LONG_PRESS_ARM_MS))
-                    if (pressActive && maxUpDist <= swipeUpPx && activeSlot != null) {
+                    if (pressActive && maxUpDist <= swipeUpPx && activeSlot != null && !(touchMagnifyPercent > 0 && slidOffStart)) {
                         longPressArmed = true
                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                         delay(TILE_MENU_AUTO_MS)
@@ -580,11 +612,12 @@ fun HexGrid(
                 // changes, not on every recomposition. Without it, toggling Hide Empty Tiles
                 // didn't take effect until something else happened to change `tiles` too — a
                 // hidden tile stayed fully tappable, the exact thing the setting promises not to do.
-                .pointerInput(tiles, extraCells, isOpen, freePositionMode, freeformAlign, freeformOverlap, snapMode, freeTilePlacement, hideEmptyTiles, revealHiddenEmpty, doubleTapEnabled, layoutLocked) {
+                .pointerInput(tiles, extraCells, isOpen, freePositionMode, freeformAlign, freeformOverlap, snapMode, freeTilePlacement, hideEmptyTiles, revealHiddenEmpty, doubleTapEnabled, layoutLocked, touchMagnifyPercent) {
                     val topDeadZonePx = with(density) { TOP_DEAD_ZONE_DP.dp.toPx() }
                     val dragSlopPx = with(density) { DRAG_SLOP_DP.dp.toPx() }
                     val swipeUpThresholdPx = with(density) { SWIPE_UP_THRESHOLD_DP.dp.toPx() }
                     val swipeSideThresholdPx = with(density) { SWIPE_SIDE_THRESHOLD_DP.dp.toPx() }
+                    val edgeZonePx = with(density) { 32.dp.toPx() }
                     awaitEachGesture {
                         // DOUBLE TAP TO LOCK: after a background tap, wait briefly for a second tap at
                         // about the same spot. Only while the option is on — otherwise taps stay instant.
@@ -669,6 +702,9 @@ fun HexGrid(
                         maxDownDist = 0f
                         activeSlot = hitTile(down.position)
                         pressStartedOnBackground = activeSlot == null
+                        slidOffStart = false
+                        val downUptime = down.uptimeMillis
+                        var lastUptime = down.uptimeMillis
 
                         // A sheet/popup appearing mid-press (e.g. long-press opening settings)
                         // can cancel this gesture from underneath instead of delivering a normal
@@ -681,11 +717,16 @@ fun HexGrid(
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull() ?: break
                                 lastPointerPos = change.position
+                                lastUptime = change.uptimeMillis
                                 val dyUp = downPos.y - change.position.y
                                 val dxSide = abs(change.position.x - downPos.x)
                                 if (dyUp > maxUpDist && dyUp > dxSide) maxUpDist = dyUp
                                 if (-dyUp > maxDownDist && -dyUp > dxSide) maxDownDist = -dyUp
                                 if (dxSide > maxSideDist && dxSide > dyUp) maxSideDist = dxSide
+                                // MAGNIFY UNDER FINGER: sliding sideways across tiles is how you pick one, so only a
+                                // swipe that began at the left/right screen edge (the system back gesture) counts as a
+                                // side swipe then.
+                                if (touchMagnifyPercent > 0 && downPos.x > edgeZonePx && downPos.x < size.width - edgeZonePx) maxSideDist = 0f
                                 // Recognized as a left/right swipe (Android's own edge-swipe-back
                                 // gesture, which still reaches us as normal touch input once system
                                 // gesture theft is excluded) — drop whatever tile was under the
@@ -723,7 +764,7 @@ fun HexGrid(
                                         // entirely too, or the very next tile under the finger would
                                         // just get re-selected right after the line above clears it.
                                         val hit = hitTile(change.position)
-                                        if (hit != activeSlot) activeSlot = hit
+                                        if (hit != activeSlot) { activeSlot = hit; slidOffStart = true }
                                     }
                                 }
 
@@ -806,6 +847,13 @@ fun HexGrid(
                                 val slot = activeSlot
                                 val slotApps = tiles.firstOrNull { it.index == slot }?.apps.orEmpty()
                                 when {
+                                    // MAGNIFY UNDER FINGER: a slow slide that ends on a tile picks that tile — only a quick
+                                    // flick still counts as swipe up / down.
+                                    touchMagnifyPercent > 0 && slotApps.isNotEmpty() && lastUptime - downUptime > MAGNIFY_SLIDE_MS &&
+                                        (maxUpDist > swipeUpThresholdPx || maxDownDist > swipeUpThresholdPx) ->
+                                        if (slotApps.size == 1) onLaunch(slotApps[0]) else onOpenFolder(slot!!, slotApps)
+                                    // ... and a slow slide over the tiles that ends off them is simply cancelled.
+                                    touchMagnifyPercent > 0 && !pressStartedOnBackground && slotApps.isEmpty() && lastUptime - downUptime > MAGNIFY_SLIDE_MS -> {}
                                     // A genuine swipe-up always reaches search, even if the finger
                                     // happened to land on a tile first — otherwise an accidental
                                     // tile hit while swiping up opens that tile's own app-search
@@ -874,6 +922,7 @@ fun HexGrid(
                 // tile shifted every later tile's composition slot, so their remembered animation
                 // state was thrown away and they visibly re-played their reveal on every press.
                 key(tile.index) {
+                val magnified = touchMagnifyPercent > 0 && pressActive && !isDragging && tile.index == activeSlot && tile.apps.isNotEmpty()
                 HexTile(
                     tile = tile,
                     isOpen = isOpen,
@@ -886,6 +935,11 @@ fun HexGrid(
                     colorHex = tile.apps.firstOrNull()?.let { tileColors[it.packageName] },
                     showIcon = showIcons,
                     iconSizePercent = iconSizePercent,
+                    showTileCode = showTileCodes,
+                    labelScale = labelSizePercent / 100f,
+                    magnified = magnified,
+                    magnifyPercent = touchMagnifyPercent,
+                    magnifyEffect = magnifyEffect,
                     revealAnimation = revealAnimation,
                     animationSpeed = animationSpeed,
                     modifier = Modifier
@@ -898,7 +952,37 @@ fun HexGrid(
                                     .zIndex(10f)
                             } else it
                         }
+                        .let { if (magnified) it.zIndex(9f) else it }
                 )
+                }
+            }
+
+            // MAGNIFY UNDER FINGER · CALLOUT: the name floats above the finger, so it stays readable
+            // even while the finger covers the tile itself.
+            if (touchMagnifyPercent > 0 && magnifyEffect == MAG_CALLOUT && pressActive && !isDragging) {
+                tiles.firstOrNull { it.index == activeSlot && it.apps.isNotEmpty() }?.let { t ->
+                    val name = if (t.apps.size > 1) folderNames[t.index] ?: t.apps.first().label else t.apps.first().label
+                    val accent = tileColors[t.apps.first().packageName]?.let { runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: LaunColors.fg
+                    val top = (t.centerYDp - t.heightDp.value * (0.5f + touchMagnifyPercent / 200f) - 52f).coerceAtLeast(4f)
+                    val left = (t.centerXDp - 100f).coerceIn(4f, max(4f, boxWDp - 204f))
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier.zIndex(11f).offset(left.dp, top.dp).width(200.dp),
+                        contentAlignment = androidx.compose.ui.Alignment.Center
+                    ) {
+                        androidx.compose.material3.Text(
+                            text = name.uppercase(),
+                            color = LaunColors.fg,
+                            fontFamily = com.eversorhn.laun.ui.theme.MonoFontFamily,
+                            fontSize = 13.sp,
+                            letterSpacing = 1.sp,
+                            maxLines = 2,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier
+                                .background(LaunColors.bg2.copy(alpha = 0.94f))
+                                .border(1.dp, accent)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
 

@@ -311,6 +311,8 @@ fun LauncherScreen(
     val (liveMainMenuDelayMs, setLiveMainMenuDelayMs) =
         rememberLiveSetting(settings.mainMenuDelayMs) { prefs.setMainMenuDelayMs(it) }
     val (liveIconSizePercent, setLiveIconSizePercent) = rememberLiveSetting(settings.iconSizePercent) { prefs.setIconSizePercent(it) }
+    val (liveTouchMagnify, setLiveTouchMagnify) = rememberLiveSetting(settings.touchMagnifyPercent) { prefs.setTouchMagnifyPercent(it) }
+    val (liveLabelSize, setLiveLabelSize) = rememberLiveSetting(settings.labelSizePercent) { prefs.setLabelSizePercent(it) }
     val (liveAnimationSpeed, setLiveAnimationSpeed) = rememberLiveSetting(settings.animationSpeed) { prefs.setAnimationSpeed(it) }
     val (liveBackgroundOpacity, setLiveBackgroundOpacity) = rememberLiveSetting(settings.backgroundOpacity) { prefs.setBackgroundOpacity(it) }
     val (liveBackgroundIntensity, setLiveBackgroundIntensity) = rememberLiveSetting(settings.backgroundIntensity) { prefs.setBackgroundIntensity(it) }
@@ -497,6 +499,10 @@ fun LauncherScreen(
             tileColors = settings.tileColors,
             showIcons = settings.showAppIcons,
             iconSizePercent = liveIconSizePercent,
+            touchMagnifyPercent = liveTouchMagnify,
+            showTileCodes = settings.showTileCodes,
+            labelSizePercent = liveLabelSize,
+            magnifyEffect = settings.magnifyEffect,
             revealAnimation = settings.revealAnimation,
             animationSpeed = liveAnimationSpeed,
             isOpen = isOpen,
@@ -843,6 +849,14 @@ fun LauncherScreen(
             onShowAppIconsChange = { scope.launch { prefs.setShowAppIcons(it) } },
             iconSizePercent = liveIconSizePercent,
             onIconSizePercentChange = setLiveIconSizePercent,
+            touchMagnifyPercent = liveTouchMagnify,
+            onTouchMagnifyPercentChange = setLiveTouchMagnify,
+            showTileCodes = settings.showTileCodes,
+            onShowTileCodesChange = { scope.launch { prefs.setShowTileCodes(it) } },
+            labelSizePercent = liveLabelSize,
+            onLabelSizePercentChange = setLiveLabelSize,
+            magnifyEffect = settings.magnifyEffect,
+            onMagnifyEffectChange = { scope.launch { prefs.setMagnifyEffect(it) } },
             onIconPackClick = { showGlobalIconPack = true },
             revealAnimation = settings.revealAnimation,
             onRevealAnimationChange = { scope.launch { prefs.setRevealAnimation(it) } },

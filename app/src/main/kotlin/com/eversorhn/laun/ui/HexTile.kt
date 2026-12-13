@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import androidx.compose.material3.Text
 import com.eversorhn.laun.ui.theme.LaunColors
 import com.eversorhn.laun.ui.theme.HeadFontFamily
@@ -449,6 +451,15 @@ internal fun HexTile(
     colorHex: String?,
     showIcon: Boolean,
     iconSizePercent: Int = 55,
+    /** TILE CODES: the small 0x tag above the name. */
+    showTileCode: Boolean = true,
+    /** TEXT SIZE: multiplier on the label size (auto-fit still shrinks it so it always fits). */
+    labelScale: Float = 1f,
+    /** MAGNIFY UNDER FINGER: this tile is the one under the sliding finger. */
+    magnified: Boolean = false,
+    magnifyPercent: Int = 0,
+    /** Index into MAGNIFY_EFFECTS. */
+    magnifyEffect: Int = 1,
     revealAnimation: Int,
     animationSpeed: Int,
     modifier: Modifier = Modifier
@@ -563,8 +574,56 @@ internal fun HexTile(
         }
     } else Modifier
 
+    // MAGNIFY UNDER FINGER — ramped off the frame clock (like the tile effects) so it also
+    // animates with system animations switched off; INSTANT skips the ramp entirely.
+    val magT = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val magPhase = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    LaunchedEffect(magnified, magnifyEffect) {
+        val target = if (magnified) 1f else 0f
+        if (magnifyEffect == MAG_INSTANT) { magT.floatValue = target } else {
+            var last = androidx.compose.runtime.withFrameMillis { it }
+            while (magT.floatValue != target) {
+                androidx.compose.runtime.withFrameMillis { now ->
+                    val step = (now - last) / (if (magnifyEffect == MAG_SPRING) 220f else 130f)
+                    last = now
+                    magT.floatValue = if (target > magT.floatValue) minOf(1f, magT.floatValue + step) else maxOf(0f, magT.floatValue - step)
+                }
+            }
+        }
+        if (magnified && magnifyEffect >= MAG_FIRST_OVERLAY) {
+            val start = androidx.compose.runtime.withFrameMillis { it }
+            while (true) androidx.compose.runtime.withFrameMillis { now -> magPhase.floatValue = ((now - start) % 2400L) / 2400f }
+        }
+    }
+    val magnifyModifier = if (magnifyPercent > 0) {
+        val magCache = remember { RevealDrawCache() }
+        val magColor = tileColor ?: LaunColors.fg
+        Modifier
+            .graphicsLayer {
+                val m = magT.floatValue
+                val curve = when (magnifyEffect) {
+                    MAG_INSTANT -> m
+                    MAG_SPRING -> if (magnified) easeOutBack(m) else m
+                    else -> 1f - (1f - m) * (1f - m) * (1f - m)
+                }
+                val s = 1f + magnifyPercent / 100f * curve
+                scaleX = s; scaleY = s
+                if (magnifyEffect == MAG_ELEVATE) {
+                    shadowElevation = 18f * density * m
+                    shape = HexShape
+                    translationY = -6f * density * m
+                    rotationX = 8f * m
+                }
+            }
+            .drawWithContent {
+                drawContent()
+                val m = magT.floatValue
+                if (m > 0.01f) drawMagnifyEffect(magnifyEffect, magPhase.floatValue, m, magColor, magCache, tile.index)
+            }
+    } else Modifier
+
     Box(
-        modifier = modifier.size(width = tile.widthDp, height = tile.heightDp).then(revealDrawModifier)
+        modifier = modifier.size(width = tile.widthDp, height = tile.heightDp).then(magnifyModifier).then(revealDrawModifier)
             // A closed grid is invisible — keep its tiles out of TalkBack & co. too.
             .then(if (isOpen) Modifier else Modifier.clearAndSetSemantics {})
             .then(effectModifier)
@@ -646,24 +705,8 @@ internal fun HexTile(
                     // per-app id, not a positional/sequential number) sits above it as a quiet
                     // technical accent instead of competing with it for the tile's center.
                     when {
-                        app != null -> Text(
-                            text = app.label,
-                            color = LaunColors.fg,
-                            fontFamily = HeadFontFamily,
-                            fontSize = cappedSp(10.5f) * textScale,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        isFolder -> Text(
-                            text = folderName ?: tile.apps.first().label,
-                            color = LaunColors.fg,
-                            fontFamily = HeadFontFamily,
-                            fontSize = cappedSp(10.5f) * textScale,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        app != null -> FitLabel(app.label, cappedSp(10.5f) * textScale * labelScale, tile.heightDp * 0.48f)
+                        isFolder -> FitLabel(folderName ?: tile.apps.first().label, cappedSp(10.5f) * textScale * labelScale, tile.heightDp * 0.48f)
                         else -> Text(
                             text = "+",
                             color = LaunColors.dim,
@@ -677,7 +720,7 @@ internal fun HexTile(
             // preview tiles), the tag's top-padding and the centered label's line-height both
             // stop shrinking proportionally and start overlapping instead of just getting smaller
             // — so it's dropped entirely rather than rendered illegibly.
-            if (!effectiveShowIcon && (app != null || isFolder) && tile.widthDp >= 60.dp) {
+            if (!effectiveShowIcon && (isFolder || (app != null && showTileCode)) && tile.widthDp >= 60.dp) {
                 Text(
                     text = if (isFolder) "FOLDER" else hexTag(app!!.packageName),
                     color = LaunColors.dim,
@@ -857,5 +900,170 @@ private fun ContentDrawScope.drawTileEffect(kind: Int, t: Float, color: Color, r
                 }
             }
         }
+    }
+}
+
+/**
+ * A tile label that always fits: wraps onto up to [maxLines] lines at word boundaries and, if a
+ * name is still too long or a single word too wide, shrinks the text step by step instead of
+ * cutting it off with "…". Only at the smallest size may a very long word be hyphenated.
+ */
+@Composable
+private fun FitLabel(text: String, baseSize: androidx.compose.ui.unit.TextUnit, maxHeight: androidx.compose.ui.unit.Dp, maxLines: Int = 3) {
+    androidx.compose.foundation.layout.BoxWithConstraints(contentAlignment = Alignment.Center) {
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val wPx = constraints.maxWidth
+        val hPx = with(density) { maxHeight.roundToPx() }
+        val base = androidx.compose.ui.text.TextStyle(
+            color = LaunColors.fg,
+            fontFamily = HeadFontFamily,
+            textAlign = TextAlign.Center,
+            lineHeight = 1.15.em,
+            hyphens = androidx.compose.ui.text.style.Hyphens.Auto,
+            lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph
+        )
+        val size = remember(text, baseSize.value, wPx, hPx) {
+            fun fits(s: Float, allowSplit: Boolean): Boolean {
+                val r = measurer.measure(
+                    text, base.copy(fontSize = s.sp),
+                    constraints = androidx.compose.ui.unit.Constraints(maxWidth = wPx.coerceAtLeast(1)),
+                    maxLines = maxLines
+                )
+                if (r.hasVisualOverflow || r.size.height > hPx) return false
+                // A line break inside a word means the word didn't fit — shrink instead (until
+                // that would get too small; then the word is hyphenated across lines).
+                if (!allowSplit) for (line in 0 until r.lineCount - 1) {
+                    val end = r.getLineEnd(line, visibleEnd = true)
+                    if (end in 1 until text.length && text[end - 1].isLetterOrDigit() && text[end].isLetterOrDigit()) return false
+                }
+                return true
+            }
+            val base0 = baseSize.value
+            var s = base0
+            while (s > base0 * 0.72f && !fits(s, false)) s *= 0.94f
+            if (!fits(s, false)) {
+                s = base0
+                while (s > base0 * 0.4f && !fits(s, true)) s *= 0.94f
+            }
+            s
+        }
+        Text(text = text, style = base.copy(fontSize = size.sp), maxLines = maxLines, overflow = TextOverflow.Clip)
+    }
+}
+
+/** MAGNIFY UNDER FINGER effects — same order as [com.eversorhn.laun.data.MAGNIFY_EFFECTS]. */
+internal const val MAG_INSTANT = 0
+internal const val MAG_SMOOTH = 1
+internal const val MAG_SPRING = 2
+internal const val MAG_GLOW = 3
+private const val MAG_LOCK_ON = 4
+private const val MAG_SCAN = 5
+private const val MAG_GLITCH = 6
+private const val MAG_HOLO = 7
+private const val MAG_RIPPLE = 8
+private const val MAG_RADAR = 9
+internal const val MAG_ELEVATE = 10
+internal const val MAG_CALLOUT = 11
+/** Effects from here on draw something over the tile and need the running phase clock. */
+private const val MAG_FIRST_OVERLAY = MAG_GLOW
+
+private fun easeOutBack(x: Float): Float {
+    val c1 = 1.70158f
+    val c3 = c1 + 1f
+    val p = x - 1f
+    return 1f + c3 * p * p * p + c1 * p * p
+}
+
+/** The overlay part of a magnify effect. [t] loops 0..1 over 2.4s, [m] is the magnify ramp 0..1. */
+private fun ContentDrawScope.drawMagnifyEffect(kind: Int, t: Float, m: Float, color: Color, cache: RevealDrawCache, seed: Int) {
+    cache.ensure(size, density)
+    val w = size.width
+    val h = size.height
+    val dp = density
+    val tau = (2 * Math.PI).toFloat()
+    fun ring(scale: Float, alpha: Float, width: Float) {
+        buildHexPath(cache.scratch, w, h, scale)
+        drawPath(cache.scratch, color.copy(alpha = (alpha * m).coerceIn(0f, 1f)), style = Stroke(width = width))
+    }
+    when (kind) {
+        MAG_GLOW -> { // neon halo that breathes quickly
+            val a = 0.75f + 0.25f * kotlin.math.sin(t * 4 * tau)
+            for (k in 0..4) ring(RENDER_SCALE, a * 0.28f / (k + 1), (2f + k * 4f) * dp)
+            ring(RENDER_SCALE, a, 2f * dp)
+        }
+        MAG_LOCK_ON -> { // targeting brackets close in on the tile, then hold with a slow spin
+            val close = 1.45f - 0.38f * m
+            val arm = w * 0.14f
+            val half = w / 2f * close
+            val c = Offset(w / 2f, h / 2f)
+            rotate(degrees = 8f * kotlin.math.sin(t * tau), pivot = c) {
+                for ((sx, sy) in listOf(-1f to -1f, 1f to -1f, -1f to 1f, 1f to 1f)) {
+                    val corner = Offset(c.x + sx * half, c.y + sy * half * 1.05f)
+                    drawLine(color.copy(alpha = m), corner, Offset(corner.x - sx * arm, corner.y), strokeWidth = 2f * dp)
+                    drawLine(color.copy(alpha = m), corner, Offset(corner.x, corner.y - sy * arm), strokeWidth = 2f * dp)
+                }
+            }
+        }
+        MAG_SCAN -> { // a bright band sweeping down the face, fast
+            val p = (t * 4f) % 1f
+            val y = h * (0.08f + 0.84f * p)
+            clipPath(cache.hex) {
+                val band = 22f * dp
+                drawRect(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(0f to color.copy(alpha = 0f), 1f to color.copy(alpha = 0.55f * m), startY = y - band, endY = y),
+                    topLeft = Offset(0f, y - band), size = Size(w, band)
+                )
+                drawRect(color.copy(alpha = 0.9f * m), topLeft = Offset(0f, y), size = Size(w, 1.5f * dp))
+            }
+            ring(RENDER_SCALE, 0.9f, 2f * dp)
+        }
+        MAG_GLITCH -> { // RGB-split outline that jitters constantly
+            val slot = (t * 120).toInt()
+            val dx = (cellNoise(slot, 21, seed) - 0.5f) * 10f * dp
+            val dy = (cellNoise(slot, 22, seed) - 0.5f) * 4f * dp
+            translate(left = dx, top = dy) { ring(RENDER_SCALE, 0.8f, 2f * dp) }
+            translate(left = -dx) {
+                buildHexPath(cache.scratch, w, h, RENDER_SCALE)
+                drawPath(cache.scratch, Color(0xFFFF2D3C).copy(alpha = 0.6f * m), style = Stroke(width = 1.5f * dp))
+            }
+            translate(left = dx * 1.6f) {
+                buildHexPath(cache.scratch, w, h, RENDER_SCALE)
+                drawPath(cache.scratch, Color(0xFF00E5FF).copy(alpha = 0.6f * m), style = Stroke(width = 1.5f * dp))
+            }
+        }
+        MAG_HOLO -> { // hologram: fine scanlines over the face and a flickering outline
+            clipPath(cache.hex) {
+                var y = (t * 8f % 1f) * 4f * dp
+                while (y < h) {
+                    drawRect(color.copy(alpha = 0.16f * m), topLeft = Offset(0f, y), size = Size(w, 1f * dp))
+                    y += 4f * dp
+                }
+            }
+            val flick = if (cellNoise((t * 50).toInt(), 23, seed) > 0.8f) 0.4f else 1f
+            ring(RENDER_SCALE, flick, 1.8f * dp)
+        }
+        MAG_RIPPLE -> { // rings rolling outward from the tile
+            for (k in 0..2) {
+                val p = (t * 2f + k / 3f) % 1f
+                ring(RENDER_SCALE * (1f + 0.45f * p), (1f - p) * 0.8f, (2.5f - 1.5f * p) * dp)
+            }
+            ring(RENDER_SCALE, 1f, 2f * dp)
+        }
+        MAG_RADAR -> { // a sweep arm turning inside the tile
+            clipPath(cache.hex) {
+                val c = Offset(w / 2f, h / 2f)
+                val r = maxOf(w, h)
+                rotate(degrees = t * 720f, pivot = c) {
+                    drawArc(
+                        androidx.compose.ui.graphics.Brush.sweepGradient(0f to color.copy(alpha = 0f), 0.9f to color.copy(alpha = 0f), 1f to color.copy(alpha = 0.45f * m), center = c),
+                        startAngle = 0f, sweepAngle = 360f, useCenter = true,
+                        topLeft = Offset(c.x - r, c.y - r), size = Size(2 * r, 2 * r)
+                    )
+                }
+            }
+            ring(RENDER_SCALE, 0.9f, 2f * dp)
+        }
+        MAG_ELEVATE, MAG_CALLOUT -> ring(RENDER_SCALE, 0.9f, 2f * dp)
     }
 }

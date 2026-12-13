@@ -1,5 +1,6 @@
 package com.eversorhn.laun.ui
 
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -124,5 +125,40 @@ fun TilePreviewCluster(
             letterSpacing = 0.6.sp,
             modifier = Modifier.padding(top = 6.dp)
         )
+    }
+}
+
+/** MAGNIFY EFFECT preview: a row of three tiles with a "finger" sliding across them. */
+@Composable
+internal fun MagnifyPreview(slots: List<List<AppInfo>>, tileColors: Map<String, String>, magnifyPercent: Int, magnifyEffect: Int) {
+    val sample = slots.filter { it.isNotEmpty() }.take(3)
+    val activeState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val active = activeState.intValue
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) { kotlinx.coroutines.delay(900); activeState.intValue = (activeState.intValue + 1) % 3 }
+    }
+    val hexW = 52f
+    val hexH = hexW * 2f / sqrt(3f)
+    Box(modifier = Modifier.fillMaxWidth().height(130.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size((hexW * 3 + 8).dp, hexH.dp)) {
+            for (i in 0..2) {
+                val apps = sample.getOrNull(i).orEmpty()
+                val cx = hexW / 2f + i * (hexW + 4f)
+                HexTile(
+                    tile = TileLayout(apps = apps, index = i, centerXDp = cx, centerYDp = hexH / 2f, widthDp = hexW.dp, heightDp = hexH.dp, delayMs = 0),
+                    isOpen = true,
+                    isActive = i == active,
+                    colorHex = apps.firstOrNull()?.let { tileColors[it.packageName] },
+                    showIcon = false,
+                    revealAnimation = -1,
+                    animationSpeed = 0,
+                    magnified = i == active,
+                    magnifyPercent = magnifyPercent.coerceAtLeast(10),
+                    magnifyEffect = magnifyEffect,
+                    showTileCode = false,
+                    modifier = Modifier.offset((cx - hexW / 2f).dp, 0.dp).then(androidx.compose.ui.Modifier.zIndex(if (i == active) 1f else 0f))
+                )
+            }
+        }
     }
 }

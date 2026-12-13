@@ -57,6 +57,7 @@ import com.eversorhn.laun.data.MIN_MENU_DELAY_MS
 import com.eversorhn.laun.data.MAX_MENU_DELAY_MS
 import com.eversorhn.laun.data.OLED_BLACK_INDEX
 import com.eversorhn.laun.data.REVEAL_ANIMATIONS
+import com.eversorhn.laun.data.MAGNIFY_EFFECTS
 import com.eversorhn.laun.ui.theme.LaunColors
 import com.eversorhn.laun.ui.theme.MonoFontFamily
 import com.eversorhn.laun.ui.theme.TILE_COLOR_PALETTE
@@ -140,6 +141,14 @@ fun SettingsSheet(
     onShowAppIconsChange: (Boolean) -> Unit,
     iconSizePercent: Int,
     onIconSizePercentChange: (Int) -> Unit,
+    touchMagnifyPercent: Int,
+    onTouchMagnifyPercentChange: (Int) -> Unit,
+    showTileCodes: Boolean,
+    onShowTileCodesChange: (Boolean) -> Unit,
+    labelSizePercent: Int,
+    onLabelSizePercentChange: (Int) -> Unit,
+    magnifyEffect: Int,
+    onMagnifyEffectChange: (Int) -> Unit,
     onIconPackClick: () -> Unit,
     revealAnimation: Int,
     onRevealAnimationChange: (Int) -> Unit,
@@ -191,6 +200,7 @@ fun SettingsSheet(
     var showBackgroundPicker by remember { mutableStateOf(false) }
     var showColorPicker by remember { mutableStateOf(false) }
     var showPlacementPicker by remember { mutableStateOf(false) }
+    var showMagnifyPicker by remember { mutableStateOf(false) }
     // Toggling this replays the picker preview's reveal animation on demand.
     var previewOpen by remember { mutableStateOf(true) }
     var previewNonce by remember { mutableStateOf(0) }
@@ -348,6 +358,10 @@ fun SettingsSheet(
             if (expandedSection == "TILES") {
                 PickerRow(label = "PLACEMENT", value = PLACEMENT_OPTIONS[placement], onClick = { showPlacementPicker = true })
                 ToggleRow(label = "LOCK LAYOUT", checked = layoutLocked, onCheckedChange = onLayoutLockedChange)
+                SettingRow(label = "TEXT SIZE", value = "$labelSizePercent%") {
+                    CorpoSlider(value = labelSizePercent.toFloat(), onValueChange = { onLabelSizePercentChange((it / 5f).roundToInt() * 5) }, valueRange = 70f..160f)
+                }
+                ToggleRow(label = "TILE CODES", checked = showTileCodes, onCheckedChange = onShowTileCodesChange)
                 ToggleRow(label = "APP ICONS INSTEAD OF NAME", checked = showAppIcons, onCheckedChange = onShowAppIconsChange)
                 if (showAppIcons) {
                     SettingRow(label = "ICON SIZE", value = "$iconSizePercent%", modifier = Modifier.padding(top = 6.dp)) {
@@ -355,6 +369,21 @@ fun SettingsSheet(
                     }
                 }
                 PickerRow(label = "ICON PACK", value = "ALL APPS", onClick = onIconPackClick)
+                ToggleRow(label = "MAGNIFY UNDER FINGER", checked = touchMagnifyPercent > 0, onCheckedChange = { onTouchMagnifyPercentChange(if (it) 30 else 0) })
+                if (touchMagnifyPercent > 0) {
+                    SettingRow(label = "MAGNIFY", value = "+$touchMagnifyPercent%", modifier = Modifier.padding(top = 6.dp)) {
+                        CorpoSlider(value = touchMagnifyPercent.toFloat(), onValueChange = { onTouchMagnifyPercentChange(it.roundToInt().coerceAtLeast(10)) }, valueRange = 10f..80f)
+                    }
+                    PickerRow(label = "MAGNIFY EFFECT", value = MAGNIFY_EFFECTS[magnifyEffect], onClick = { showMagnifyPicker = true })
+                    Text(
+                        text = "SLIDE OVER THE TILES — THE ONE UNDER YOUR FINGER GROWS. LIFT TO OPEN IT",
+                        color = LaunColors.dim,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.6.sp,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
                 if (advanced) {
                     DelaySlider("TILE MENU DELAY", colorMenuDelayMs, onColorMenuDelayMsChange, "colorMenuDelay")
                     DelaySlider("SETTINGS DELAY", mainMenuDelayMs, onMainMenuDelayMsChange, "mainMenuDelay")
@@ -497,6 +526,19 @@ fun SettingsSheet(
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
+        }
+    }
+
+    if (showMagnifyPicker) {
+        OptionPickerSheet(
+            title = "MAGNIFY EFFECT",
+            options = MAGNIFY_EFFECTS,
+            selectedIndex = magnifyEffect,
+            onSelect = onMagnifyEffectChange,
+            onDismiss = { showMagnifyPicker = false },
+            immersiveEnabled = immersiveEnabled
+        ) {
+            MagnifyPreview(slots = slots, tileColors = tileColors, magnifyPercent = touchMagnifyPercent, magnifyEffect = magnifyEffect)
         }
     }
 

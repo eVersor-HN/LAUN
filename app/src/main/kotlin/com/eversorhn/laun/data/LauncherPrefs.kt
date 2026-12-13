@@ -37,6 +37,14 @@ data class LauncherSettings(
     /** Icon size as a percent of tile width — clamped to 20..75 wherever it's actually drawn, so
      *  there's always a margin inside the tile the icon can't cross. */
     val iconSizePercent: Int = 55,
+    /** MAGNIFY UNDER FINGER: how much bigger (percent) the tile under a sliding finger gets; 0 = off. */
+    val touchMagnifyPercent: Int = 0,
+    /** TILE CODES: show the small 0x tag above each app name. */
+    val showTileCodes: Boolean = true,
+    /** TEXT SIZE of tile labels, percent of normal (labels still auto-shrink to fit). */
+    val labelSizePercent: Int = 100,
+    /** MAGNIFY UNDER FINGER effect, index into [MAGNIFY_EFFECTS]. */
+    val magnifyEffect: Int = 1,
     /** -1 = no reveal animation (tiles snap instantly); otherwise an index into [REVEAL_ANIMATIONS]. */
     val revealAnimation: Int = 0,
     val animationSpeed: Int = 50,
@@ -142,6 +150,12 @@ data class LauncherSettings(
  *  new entries are only ever appended. 0 = none. */
 val TILE_EFFECTS = listOf("NONE", "PULSE", "NEON", "SCAN", "ORBIT", "FLICKER", "HEARTBEAT", "GLITCH")
 
+/** MAGNIFY UNDER FINGER effects (2-column picker: keep the count even). */
+val MAGNIFY_EFFECTS = listOf(
+    "INSTANT", "SMOOTH", "SPRING", "GLOW", "LOCK-ON", "SCAN",
+    "GLITCH", "HOLO", "RIPPLE", "RADAR", "ELEVATE", "CALLOUT"
+)
+
 /** Long-press delays (press-down to menu), ms. */
 const val MIN_MENU_DELAY_MS = 400
 const val MAX_MENU_DELAY_MS = 3000
@@ -204,6 +218,10 @@ class LauncherPrefs(private val context: Context) {
         val IMMERSIVE_ENABLED = booleanPreferencesKey("immersive_enabled")
         val SHOW_APP_ICONS = booleanPreferencesKey("show_app_icons")
         val ICON_SIZE_PERCENT = intPreferencesKey("icon_size_percent")
+        val TOUCH_MAGNIFY_PERCENT = intPreferencesKey("touch_magnify_percent")
+        val SHOW_TILE_CODES = booleanPreferencesKey("show_tile_codes")
+        val LABEL_SIZE_PERCENT = intPreferencesKey("label_size_percent")
+        val MAGNIFY_EFFECT = intPreferencesKey("magnify_effect")
         val REVEAL_ANIMATION = intPreferencesKey("reveal_animation")
         val ANIMATION_SPEED = intPreferencesKey("animation_speed")
         val SHOW_WALLPAPER = booleanPreferencesKey("show_wallpaper")
@@ -262,6 +280,10 @@ class LauncherPrefs(private val context: Context) {
             immersiveEnabled = prefs[Keys.IMMERSIVE_ENABLED] ?: true,
             showAppIcons = prefs[Keys.SHOW_APP_ICONS] ?: false,
             iconSizePercent = (prefs[Keys.ICON_SIZE_PERCENT] ?: 55).coerceIn(20, 75),
+            touchMagnifyPercent = (prefs[Keys.TOUCH_MAGNIFY_PERCENT] ?: 0).coerceIn(0, 80),
+            showTileCodes = prefs[Keys.SHOW_TILE_CODES] ?: true,
+            labelSizePercent = (prefs[Keys.LABEL_SIZE_PERCENT] ?: 100).coerceIn(70, 160),
+            magnifyEffect = (prefs[Keys.MAGNIFY_EFFECT] ?: 1).let { if (it in MAGNIFY_EFFECTS.indices) it else 1 },
             revealAnimation = (prefs[Keys.REVEAL_ANIMATION] ?: 0).let {
                 if (it == -1 || it in REVEAL_ANIMATIONS.indices) it else 0
             },
@@ -420,6 +442,22 @@ class LauncherPrefs(private val context: Context) {
         context.dataStore.edit { it[Keys.ICON_SIZE_PERCENT] = percent.coerceIn(20, 75) }
     }
 
+    suspend fun setTouchMagnifyPercent(percent: Int) {
+        context.dataStore.edit { it[Keys.TOUCH_MAGNIFY_PERCENT] = percent.coerceIn(0, 80) }
+    }
+
+    suspend fun setShowTileCodes(show: Boolean) {
+        context.dataStore.edit { it[Keys.SHOW_TILE_CODES] = show }
+    }
+
+    suspend fun setLabelSizePercent(percent: Int) {
+        context.dataStore.edit { it[Keys.LABEL_SIZE_PERCENT] = percent.coerceIn(70, 160) }
+    }
+
+    suspend fun setMagnifyEffect(index: Int) {
+        context.dataStore.edit { it[Keys.MAGNIFY_EFFECT] = index }
+    }
+
     suspend fun setRevealAnimation(index: Int) {
         context.dataStore.edit { it[Keys.REVEAL_ANIMATION] = index.coerceIn(-1, REVEAL_ANIMATIONS.size - 1) }
     }
@@ -497,6 +535,10 @@ class LauncherPrefs(private val context: Context) {
             prefs[Keys.IMMERSIVE_ENABLED] = d.immersiveEnabled
             prefs[Keys.SHOW_APP_ICONS] = d.showAppIcons
             prefs[Keys.ICON_SIZE_PERCENT] = d.iconSizePercent
+            prefs[Keys.TOUCH_MAGNIFY_PERCENT] = d.touchMagnifyPercent
+            prefs[Keys.SHOW_TILE_CODES] = d.showTileCodes
+            prefs[Keys.LABEL_SIZE_PERCENT] = d.labelSizePercent
+            prefs[Keys.MAGNIFY_EFFECT] = d.magnifyEffect
             prefs[Keys.REVEAL_ANIMATION] = d.revealAnimation
             prefs[Keys.ANIMATION_SPEED] = d.animationSpeed
             prefs[Keys.SHOW_WALLPAPER] = d.showWallpaper
