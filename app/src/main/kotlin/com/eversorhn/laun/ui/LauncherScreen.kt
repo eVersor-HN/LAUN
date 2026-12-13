@@ -551,7 +551,7 @@ fun LauncherScreen(
             onDoubleTapBackground = { if (!com.eversorhn.laun.data.LockScreenService.lock()) permissionPrompt = "lock" },
             badgedKeys = badgedKeys,
             tileEffects = settings.tileEffects,
-            onTapEmptySlot = { slotIndex -> appPickerSlot = slotIndex },
+            onTapEmptySlot = { slotIndex -> if (!settings.layoutLocked) appPickerSlot = slotIndex },
             onLaunch = { app ->
                 // Collapse before leaving, not after coming back — otherwise returning via the
                 // back gesture (or task switcher) finds the grid still fully open, and its

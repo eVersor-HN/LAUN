@@ -95,7 +95,7 @@ private const val DRAG_SLOP_DP = 12f
 private const val LONG_PRESS_ARM_MS = 400L
 /** After a tile is "picked up" (vibration), holding still this much longer opens its menu by
  *  itself. Moving within this window starts a drag instead, so slow drags are never cut off. */
-private const val TILE_MENU_AUTO_MS = 350L
+private const val TILE_MENU_AUTO_MS = 650L
 /** How far a background press has to travel straight up before release counts as "swipe up to
  *  search" instead of a tap/long-press — deliberately more than a flick so it can't be triggered
  *  by accident while just opening the grid. */
@@ -543,6 +543,9 @@ fun HexGrid(
         var alignGuideY by remember { mutableStateOf<Float?>(null) }
         var downPos by remember { mutableStateOf(Offset.Zero) }
         var lastPointerPos by remember { mutableStateOf(Offset.Zero) }
+        // Farthest the finger got from where it went down during this press — any deliberate motion
+        // after the pick-up vibration means "drag", so the menu mustn't pop open under it.
+        var pressMaxMove by remember { mutableStateOf(0f) }
         // Whether THIS gesture started on background — fixed for the gesture's whole lifetime,
         // unlike activeSlot (which keeps tracking whatever's under the finger pre-arm, including
         // drifting onto background transiently mid-drag-attempt on a slow/imprecise real drag). If
@@ -582,6 +585,14 @@ fun HexGrid(
                     longPressArmed = true
                     delay((mainMenuDelayMs - LONG_PRESS_ARM_MS).coerceAtLeast(150L))
                     if (pressActive && maxUpDist <= swipeUpPx && maxDownDist <= swipeUpPx) onLongPressBackground()
+                } else if (layoutLocked) {
+                    // LOCK TILES: no tile menu / drag — a long press on a tile opens the normal menu.
+                    delay(mainMenuDelayMs.toLong())
+                    if (pressActive && pressMaxMove <= with(density) { DRAG_SLOP_DP.dp.toPx() } && maxUpDist <= swipeUpPx) {
+                        longPressArmed = true
+                        longPressSlotFired = true
+                        onLongPressBackground()
+                    }
                 } else {
                     delay(colorMenuDelayMs.toLong().coerceAtLeast(LONG_PRESS_ARM_MS))
                     if (pressActive && maxUpDist <= swipeUpPx && activeSlot != null && !(touchMagnifyPercent > 0 && slidOffStart)) {
@@ -590,9 +601,8 @@ fun HexGrid(
                         delay(TILE_MENU_AUTO_MS)
                         val slot = activeSlot
                         val slopPx = with(density) { DRAG_SLOP_DP.dp.toPx() }
-                        val moved = hypot(lastPointerPos.x - downPos.x, lastPointerPos.y - downPos.y)
                         if (pressActive && !isDragging && !longPressSlotFired && slot != null &&
-                            moved <= slopPx && maxUpDist <= swipeUpPx
+                            pressMaxMove <= slopPx * 0.35f && maxUpDist <= swipeUpPx
                         ) {
                             val slotApps = tiles.firstOrNull { it.index == slot }?.apps.orEmpty()
                             if (slotApps.isNotEmpty()) {
@@ -736,6 +746,7 @@ fun HexGrid(
                         dragOffsetPx = Offset.Zero
                         downPos = down.position
                         lastPointerPos = down.position
+                        pressMaxMove = 0f
                         maxUpDist = 0f
                         maxSideDist = 0f
                         maxDownDist = 0f
@@ -761,6 +772,7 @@ fun HexGrid(
                                 val change = event.changes.firstOrNull() ?: break
                                 lastPointerPos = change.position
                                 lastUptime = change.uptimeMillis
+                                pressMaxMove = max(pressMaxMove, hypot(change.position.x - downPos.x, change.position.y - downPos.y))
                                 val dyUp = downPos.y - change.position.y
                                 val dxSide = abs(change.position.x - downPos.x)
                                 if (dyUp > maxUpDist && dyUp > dxSide) maxUpDist = dyUp
@@ -789,7 +801,7 @@ fun HexGrid(
                                     // already turned into a clear swipe (armed by an unusually slow
                                     // flick) can't still be picked up as a tile drag once it crosses
                                     // the ordinary drag slop.
-                                    if (longPressArmed && !longPressSlotFired && movedPx > dragSlopPx && activeSlot != null && !layoutLocked &&
+                                    if (longPressArmed && !longPressSlotFired && movedPx > dragSlopPx * 0.6f && activeSlot != null && !layoutLocked &&
                                         maxUpDist <= swipeUpThresholdPx && maxSideDist <= swipeSideThresholdPx
                                     ) {
                                         // Held still long enough, then dragged — pick up the tile
@@ -825,7 +837,7 @@ fun HexGrid(
                                         val snap = snapFreeform(
                                             Offset(baseX + with(density) { off.x.toDp().value }, baseY + with(density) { off.y.toDp().value }),
                                             wDp, hDp, boxWDp, boxHDp,
-                                            tiles.filter { it.index != dragSlot }.map { Offset(it.centerXDp, it.centerYDp) }
+                                            tiles.filter { it.index != dragSlot && it.apps.isNotEmpty() }.map { Offset(it.centerXDp, it.centerYDp) }
                                         )
                                         off = Offset(
                                             with(density) { (snap.topLeft.x - baseX).dp.toPx() },
@@ -862,7 +874,7 @@ fun HexGrid(
                                             original.centerXDp - hexWDp / 2 + deltaXDp,
                                             original.centerYDp - hexHDp / 2 + deltaYDp
                                         )
-                                        val others = tiles.filter { it.index != from }
+                                        val others = tiles.filter { it.index != from && it.apps.isNotEmpty() }
                                             .map { Offset(it.centerXDp - it.widthDp.value / 2, it.centerYDp - it.heightDp.value / 2) }
                                         // ALLOW OVERLAP: land exactly where dropped (only kept on screen);
                                         // otherwise push it clear of the others as before.

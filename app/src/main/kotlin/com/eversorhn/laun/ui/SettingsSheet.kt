@@ -372,7 +372,8 @@ fun SettingsSheet(
             SectionHeader(title = "LAYOUT", expanded = expandedSection == "LAYOUT", onClick = { section("LAYOUT") })
             if (expandedSection == "LAYOUT") {
                 PickerRow(label = "PLACEMENT", value = PLACEMENT_OPTIONS[placement], onClick = { showPlacementPicker = true })
-                ToggleRow(label = "LOCK LAYOUT", checked = layoutLocked, onCheckedChange = onLayoutLockedChange)
+                ToggleRow(label = "LOCK TILES", checked = layoutLocked, onCheckedChange = onLayoutLockedChange)
+                if (layoutLocked) Text("TILES CAN'T BE MOVED, RESIZED OR EDITED · LONG-PRESS A TILE FOR THIS MENU", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 9.sp, letterSpacing = 0.6.sp)
                 SegmentedRow(
                     label = "SPACING",
                     options = listOf("NONE", "S", "M", "L"),
