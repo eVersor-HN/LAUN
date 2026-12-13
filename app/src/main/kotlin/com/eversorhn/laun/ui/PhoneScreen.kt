@@ -43,6 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -58,6 +61,7 @@ import com.eversorhn.laun.ui.theme.LaunColors
 import com.eversorhn.laun.ui.theme.MonoFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,10 +86,12 @@ fun PhoneScreen(
     immersiveEnabled: Boolean,
     accent: Color,
     onOpenSystemPhone: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    config: PhoneConfig = PhoneConfig()
 ) {
     val context = LocalContext.current
-    var tab by remember { mutableStateOf(0) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = config.startTab.coerceIn(0, 3)) { PHONE_TABS.size }
     var number by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var contacts by remember { mutableStateOf<List<PhoneContact>>(emptyList()) }
@@ -124,30 +130,22 @@ fun PhoneScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("PHONE", color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 11.sp, letterSpacing = 3.sp, modifier = Modifier.weight(1f))
-                Text(
-                    "SYSTEM APP",
-                    color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 9.sp, letterSpacing = 1.sp,
-                    modifier = Modifier.border(1.dp, LaunColors.border).clickable { onOpenSystemPhone(); onDismiss() }.padding(horizontal = 10.dp, vertical = 6.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "CLOSE",
-                    color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 9.sp, letterSpacing = 1.sp,
-                    modifier = Modifier.border(1.dp, LaunColors.border).clickable { onDismiss() }.padding(horizontal = 10.dp, vertical = 6.dp)
-                )
-            }
-            SegmentedRow(label = "", options = PHONE_TABS, selected = tab, onSelect = { tab = it })
+            // Closed with the back gesture / home; no buttons up here.
+            Text("PHONE", color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 11.sp, letterSpacing = 3.sp, modifier = Modifier.padding(top = 6.dp))
+            SegmentedRow(label = "", options = PHONE_TABS, selected = pager.currentPage, onSelect = { scope.launch { pager.animateScrollToPage(it) } })
 
-            when (tab) {
+            // Swipe left / right between the four tabs.
+            androidx.compose.foundation.pager.HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+            Column(modifier = Modifier.fillMaxSize()) {
+            when (page) {
                 0 -> KeypadTab(
                     number = number,
                     accent = accent,
                     suggestions = remember(number, contacts) { matchByNumber(contacts, number) },
                     onNumber = { number = it },
                     onCall = { call(number) },
-                    onPickSuggestion = { call(it.number) }
+                    onPickSuggestion = { call(it.number) },
+                    config = config
                 )
                 1 -> {
                     val favs = contacts.filter { it.starred }.distinctBy { it.name }
@@ -193,9 +191,32 @@ fun PhoneScreen(
                     }
                 }
             }
+            }
+            }
         }
     }
 }
+
+/** PHONE settings (Settings → PHONE). */
+data class PhoneConfig(
+    /** 0 = SYMMETRIC (3 centered columns), 1 = HONEYCOMB (every other row shifted). */
+    val layout: Int = 0,
+    /** Index into [PHONE_KEY_EFFECTS]. */
+    val keyEffect: Int = 1,
+    /** Key width in dp. */
+    val keySizeDp: Int = 84,
+    val showLetters: Boolean = true,
+    val haptics: Boolean = true,
+    /** Index into [PHONE_KEY_SOUNDS]. */
+    val keySound: Int = 0,
+    /** Tab shown first: KEYPAD, FAVORITES, RECENTS, CONTACTS. */
+    val startTab: Int = 0
+)
+
+val PHONE_KEY_EFFECTS = listOf("NONE", "GLOW", "RIPPLE", "PULSE", "SPARKS", "FLASH")
+val PHONE_KEY_SOUNDS = listOf("OFF", "DTMF", "BLIP", "GLITCH")
+val PHONE_LAYOUTS = listOf("SYMMETRIC", "HONEYCOMB")
+val PHONE_START_TABS = PHONE_TABS
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -205,8 +226,16 @@ private fun KeypadTab(
     suggestions: List<PhoneContact>,
     onNumber: (String) -> Unit,
     onCall: () -> Unit,
-    onPickSuggestion: (PhoneContact) -> Unit
+    onPickSuggestion: (PhoneContact) -> Unit,
+    config: PhoneConfig
 ) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val tones = remember { KeyTones() }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { tones.release() } }
+    fun press(ch: Char) {
+        if (config.haptics) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        tones.play(config.keySound, ch)
+    }
     Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         // Number readout with a backspace (long-press clears).
         Row(modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -233,22 +262,32 @@ private fun KeypadTab(
             }
         }
         Spacer(Modifier.weight(1f))
-        // Honeycomb keypad: 4 rows of 3 pointy-top hexes, every other row shifted half a key.
-        val keyW: Dp = 84.dp
-        val keyH: Dp = keyW * 1.1547f
-        val rows = listOf("123", "456", "789", "*0#")
-        Box(modifier = Modifier.width(keyW * 3.5f).height(keyH * 0.75f * 3 + keyH)) {
-            rows.forEachIndexed { r, keys ->
-                keys.forEachIndexed { c, ch ->
-                    val x = keyW * c + if (r % 2 == 1) keyW / 2 else 0.dp
-                    val y = keyH * 0.75f * r
-                    HexKey(
-                        modifier = Modifier.offset(x, y).size(keyW, keyH),
-                        label = ch.toString(),
-                        sub = KEY_LETTERS[ch].orEmpty(),
-                        onClick = { onNumber(number + ch) },
-                        onLongClick = if (ch == '0') ({ onNumber(number + "+") }) else null
-                    )
+        androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            // Never wider than the screen: the key shrinks if the chosen size wouldn't fit.
+            val honey = config.layout == 1
+            val maxKey = maxWidth / (if (honey) 3.5f else 3.15f)
+            val keyW: Dp = minOf(config.keySizeDp.dp, maxKey)
+            val keyH: Dp = keyW * 1.1547f
+            val rows = listOf("123", "456", "789", "*0#")
+            // SYMMETRIC: three centered columns, rows stacked with a small gap.
+            // HONEYCOMB: interlocking rows, every other one shifted half a key.
+            val gapX = if (honey) 0.dp else keyW * 0.06f
+            val stepY = if (honey) keyH * 0.75f else keyH * 0.86f
+            val boxW = if (honey) keyW * 3.5f else keyW * 3 + gapX * 2
+            Box(modifier = Modifier.width(boxW).height(stepY * 3 + keyH)) {
+                rows.forEachIndexed { r, keys ->
+                    keys.forEachIndexed { c, ch ->
+                        val x = (keyW + gapX) * c + if (honey && r % 2 == 1) keyW / 2 else 0.dp
+                        HexKey(
+                            modifier = Modifier.offset(x, stepY * r).size(keyW, keyH),
+                            label = ch.toString(),
+                            sub = if (config.showLetters) KEY_LETTERS[ch].orEmpty() else "",
+                            accent = accent,
+                            effect = config.keyEffect,
+                            onClick = { press(ch); onNumber(number + ch) },
+                            onLongClick = if (ch == '0') ({ press('+'); onNumber(number + "+") }) else null
+                        )
+                    }
                 }
             }
         }
@@ -267,16 +306,113 @@ private fun KeypadTab(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HexKey(modifier: Modifier, label: String, sub: String, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+private fun HexKey(modifier: Modifier, label: String, sub: String, accent: Color, effect: Int, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+    // Press effect, ramped off the frame clock (works with system animations switched off).
+    val t = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+    var pressCount by remember { mutableStateOf(0) }
+    LaunchedEffect(pressCount) {
+        if (pressCount == 0) return@LaunchedEffect
+        t.floatValue = 0f
+        val start = androidx.compose.runtime.withFrameMillis { it }
+        while (t.floatValue < 1f) androidx.compose.runtime.withFrameMillis { now -> t.floatValue = ((now - start) / 380f).coerceAtMost(1f) }
+    }
     Box(
-        modifier = modifier.padding(3.dp).clip(HexShape).background(LaunColors.bg2).border(1.dp, LaunColors.border, HexShape)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        modifier = modifier
+            .padding(3.dp)
+            .graphicsLayer {
+                if (effect == 3) { val s = 1f + 0.12f * kotlin.math.sin(Math.PI.toFloat() * t.floatValue).let { if (t.floatValue >= 1f) 0f else it }; scaleX = s; scaleY = s }
+            }
+            .drawWithContent {
+                drawContent()
+                val p = t.floatValue
+                if (p >= 1f || effect == 0) return@drawWithContent
+                val a = 1f - p
+                val path = HexShape.createOutline(size, layoutDirection, this).let { (it as? androidx.compose.ui.graphics.Outline.Generic)?.path }
+                when (effect) {
+                    1 -> if (path != null) for (k in 0..3) drawPath(path, accent.copy(alpha = a * 0.5f / (k + 1)), style = androidx.compose.ui.graphics.drawscope.Stroke((2f + k * 4f) * density))
+                    2 -> if (path != null) {
+                        val s = 1f + 0.5f * p
+                        scale(s) { drawPath(path, accent.copy(alpha = a), style = androidx.compose.ui.graphics.drawscope.Stroke(2f * density)) }
+                    }
+                    3 -> if (path != null) drawPath(path, accent.copy(alpha = a), style = androidx.compose.ui.graphics.drawscope.Stroke(2f * density))
+                    4 -> for (k in 0 until 10) {
+                        val ang = k * 0.628f + 0.3f
+                        val r = size.minDimension * (0.42f + 0.35f * p)
+                        drawCircle(accent.copy(alpha = a), radius = (2.4f - 1.6f * p) * density, center = center + androidx.compose.ui.geometry.Offset(kotlin.math.cos(ang) * r, kotlin.math.sin(ang) * r))
+                    }
+                    5 -> if (path != null) drawPath(path, accent.copy(alpha = a * 0.55f))
+                }
+            }
+            .clip(HexShape)
+            .background(LaunColors.bg2)
+            .border(1.dp, LaunColors.border, HexShape)
+            .combinedClickable(onClick = { pressCount++; onClick() }, onLongClick = onLongClick?.let { { pressCount++; it() } }),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, color = LaunColors.fg, fontFamily = HeadFontFamily, fontSize = 24.sp)
             if (sub.isNotEmpty()) Text(sub, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 8.sp, letterSpacing = 1.sp)
         }
+    }
+}
+
+/**
+ * Key tones, synthesized on the fly (no sound files): DTMF = the classic dual tone, BLIP = a short
+ * square-wave chirp per key, GLITCH = a bit-crushed digital burst. Played through the media stream,
+ * so the volume buttons and silent mode apply.
+ */
+private class KeyTones {
+    private val rate = 22050
+    private val cache = HashMap<String, ShortArray>()
+    private var track: android.media.AudioTrack? = null
+
+    fun play(kind: Int, ch: Char) {
+        if (kind == 0) return
+        val pcm = cache.getOrPut("$kind$ch") { synth(kind, ch) }
+        runCatching {
+            track?.release()
+            track = android.media.AudioTrack.Builder()
+                .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .setAudioFormat(android.media.AudioFormat.Builder().setSampleRate(rate).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
+                .setBufferSizeInBytes(pcm.size * 2)
+                .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+                .build().also { it.write(pcm, 0, pcm.size); it.play() }
+        }
+    }
+
+    fun release() { runCatching { track?.release() }; track = null }
+
+    private fun synth(kind: Int, ch: Char): ShortArray {
+        val keys = "123456789*0#+"
+        val i = keys.indexOf(ch).coerceAtLeast(0)
+        val rowF = floatArrayOf(697f, 770f, 852f, 941f)
+        val colF = floatArrayOf(1209f, 1336f, 1477f)
+        val ms = when (kind) { 1 -> 110; 2 -> 70; else -> 90 }
+        val n = rate * ms / 1000
+        val out = ShortArray(n)
+        val seed = i * 7919
+        for (s in 0 until n) {
+            val t = s.toFloat() / rate
+            val env = minOf(1f, s / (rate * 0.004f)) * (1f - s.toFloat() / n).let { it * it }
+            val v = when (kind) {
+                1 -> (kotlin.math.sin(2 * Math.PI * rowF[(i / 3).coerceAtMost(3)] * t) + kotlin.math.sin(2 * Math.PI * colF[i % 3] * t)).toFloat() * 0.35f
+                2 -> {
+                    // Square-wave chirp, pitch rising per key.
+                    val f = 900f + i * 95f + 600f * (s.toFloat() / n)
+                    if (kotlin.math.sin(2 * Math.PI * f * t) >= 0) 0.28f else -0.28f
+                }
+                else -> {
+                    // Bit-crushed saw with random sample-and-hold jumps.
+                    val f = 420f + i * 60f
+                    val saw = ((t * f) % 1f) * 2f - 1f
+                    val hold = ((s / 90) * 1103515245 + seed).let { ((it ushr 8) and 0xFF) / 255f * 2f - 1f }
+                    val mix = if ((s / 400) % 3 == 0) hold else saw
+                    (kotlin.math.round(mix * 6f) / 6f) * 0.3f
+                }
+            }
+            out[s] = (v * env * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out
     }
 }
 

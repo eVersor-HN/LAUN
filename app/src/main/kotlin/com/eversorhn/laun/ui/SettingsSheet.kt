@@ -155,6 +155,8 @@ fun SettingsSheet(
     onSearchAutoOpenChange: (Boolean) -> Unit,
     ownPhoneScreen: Boolean,
     onOwnPhoneScreenChange: (Boolean) -> Unit,
+    phoneConfig: PhoneConfig,
+    onPhoneConfigChange: (PhoneConfig) -> Unit,
     animationFps: Int,
     onAnimationFpsChange: (Int) -> Unit,
     onIconPackClick: () -> Unit,
@@ -313,25 +315,6 @@ fun SettingsSheet(
                 .padding(bottom = 24.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            // One-tap looks — background, reveal and HUD style together.
-            Text("LOOKS", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 9.sp, letterSpacing = 2.sp, modifier = Modifier.padding(bottom = 8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                LookPreset.entries.forEach { preset ->
-                    Text(
-                        text = preset.label,
-                        color = LaunColors.fg,
-                        fontFamily = MonoFontFamily,
-                        fontSize = 9.5.sp,
-                        letterSpacing = 1.sp,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .border(1.dp, LaunColors.border)
-                            .clickable { onPreset(preset) }
-                            .padding(vertical = 10.dp)
-                    )
-                }
-            }
 
             // ---- TILES: what each tile looks like ----
             SectionHeader(title = "TILES", expanded = expandedSection == "TILES", onClick = { section("TILES") })
@@ -526,13 +509,27 @@ fun SettingsSheet(
                     }
                 }
                 ToggleRow(label = "SEARCH: OPEN UNIQUE MATCH", checked = searchAutoOpen, onCheckedChange = onSearchAutoOpenChange)
-                ToggleRow(label = "OWN PHONE SCREEN", checked = ownPhoneScreen, onCheckedChange = onOwnPhoneScreenChange)
                 ToggleRow(label = "DOUBLE TAP TO LOCK", checked = doubleTapLock, onCheckedChange = onDoubleTapLockChange)
                 ToggleRow(label = "ALWAYS SHOW GRID", checked = alwaysShowGrid, onCheckedChange = onAlwaysShowGridChange)
                 ToggleRow(label = "NOTIFICATION DOTS", checked = notificationDots, onCheckedChange = onNotificationDotsChange)
                 if (advanced) {
                     DelaySlider("TILE MENU DELAY", colorMenuDelayMs, onColorMenuDelayMsChange, "colorMenuDelay")
                     DelaySlider("SETTINGS DELAY", mainMenuDelayMs, onMainMenuDelayMsChange, "mainMenuDelay")
+                }
+            }
+
+            // ---- PHONE: Launcher's own phone screen ----
+            SectionHeader(title = "PHONE", expanded = expandedSection == "PHONE", onClick = { section("PHONE") })
+            if (expandedSection == "PHONE") {
+                ToggleRow(label = "OWN PHONE SCREEN", checked = ownPhoneScreen, onCheckedChange = onOwnPhoneScreenChange)
+                if (ownPhoneScreen) {
+                    SegmentedRow(label = "KEYPAD", options = PHONE_LAYOUTS, selected = phoneConfig.layout, onSelect = { onPhoneConfigChange(phoneConfig.copy(layout = it)) })
+                    SegmentedRow(label = "KEY SIZE", options = listOf("S", "M", "L", "XL"), selected = PHONE_KEY_STEPS.indexOf(phoneConfig.keySizeDp), onSelect = { onPhoneConfigChange(phoneConfig.copy(keySizeDp = PHONE_KEY_STEPS[it])) })
+                    ChoiceGrid(label = "KEY EFFECT", options = PHONE_KEY_EFFECTS, selected = phoneConfig.keyEffect, onSelect = { onPhoneConfigChange(phoneConfig.copy(keyEffect = it)) })
+                    SegmentedRow(label = "KEY SOUND", options = PHONE_KEY_SOUNDS, selected = phoneConfig.keySound, onSelect = { onPhoneConfigChange(phoneConfig.copy(keySound = it)) })
+                    SegmentedRow(label = "OPENS ON", options = PHONE_START_TABS, selected = phoneConfig.startTab, onSelect = { onPhoneConfigChange(phoneConfig.copy(startTab = it)) })
+                    ToggleRow(label = "LETTERS ON KEYS", checked = phoneConfig.showLetters, onCheckedChange = { onPhoneConfigChange(phoneConfig.copy(showLetters = it)) })
+                    ToggleRow(label = "VIBRATE ON KEYS", checked = phoneConfig.haptics, onCheckedChange = { onPhoneConfigChange(phoneConfig.copy(haptics = it)) })
                 }
             }
 
@@ -1126,6 +1123,33 @@ private fun ChipGrid(items: List<Triple<String, Boolean, (Boolean) -> Unit>>, di
                     }
                 }
                 repeat(columns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+private val PHONE_KEY_STEPS = listOf(68, 78, 88, 100)
+
+/** A wrapping grid of choice buttons (rows of three) for option lists longer than four. */
+@Composable
+private fun ChoiceGrid(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(label, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp)
+        options.withIndex().chunked(3).forEach { row ->
+            Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { (i, text) ->
+                    val on = i == selected
+                    Box(
+                        modifier = Modifier.weight(1f).height(40.dp)
+                            .background(if (on) LaunColors.fg else LaunColors.bg2)
+                            .border(1.dp, if (on) LaunColors.fg else LaunColors.border)
+                            .clickable { onSelect(i) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text, color = if (on) LaunColors.bg else LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp, maxLines = 1)
+                    }
+                }
+                repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
             }
         }
     }

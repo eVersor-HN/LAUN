@@ -753,7 +753,8 @@ fun LauncherScreen(
             immersiveEnabled = settings.immersiveEnabled,
             accent = settings.tileColors[app.packageName]?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: LaunColors.fg,
             onOpenSystemPhone = { repository.launch(app) },
-            onDismiss = { phoneApp = null }
+            onDismiss = { phoneApp = null },
+            config = settings.phoneConfig
         )
     }
 
@@ -894,6 +895,8 @@ fun LauncherScreen(
             onSearchAutoOpenChange = { scope.launch { prefs.setSearchAutoOpen(it) } },
             ownPhoneScreen = settings.ownPhoneScreen,
             onOwnPhoneScreenChange = { scope.launch { prefs.setOwnPhoneScreen(it) } },
+            phoneConfig = settings.phoneConfig,
+            onPhoneConfigChange = { scope.launch { prefs.setPhoneConfig(it) } },
             animationFps = settings.animationFps,
             onAnimationFpsChange = { scope.launch { prefs.setAnimationFps(it) } },
             onIconPackClick = { showGlobalIconPack = true },

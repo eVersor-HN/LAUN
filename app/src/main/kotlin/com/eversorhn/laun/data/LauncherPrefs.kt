@@ -49,6 +49,8 @@ data class LauncherSettings(
     val searchAutoOpen: Boolean = true,
     /** OWN PHONE SCREEN: the phone tile opens Launcher's own dial pad / favorites / recents. */
     val ownPhoneScreen: Boolean = true,
+    /** PHONE screen look & feel (Settings → PHONE). */
+    val phoneConfig: com.eversorhn.laun.ui.PhoneConfig = com.eversorhn.laun.ui.PhoneConfig(),
     /** FRAME RATE for animations: one of [FRAME_RATES]. */
     val animationFps: Int = 60,
     /** -1 = no reveal animation (tiles snap instantly); otherwise an index into [REVEAL_ANIMATIONS]. */
@@ -233,6 +235,13 @@ class LauncherPrefs(private val context: Context) {
         val MAGNIFY_EFFECT = intPreferencesKey("magnify_effect")
         val SEARCH_AUTO_OPEN = booleanPreferencesKey("search_auto_open")
         val OWN_PHONE_SCREEN = booleanPreferencesKey("own_phone_screen")
+        val PHONE_LAYOUT = intPreferencesKey("phone_layout")
+        val PHONE_KEY_EFFECT = intPreferencesKey("phone_key_effect")
+        val PHONE_KEY_SIZE = intPreferencesKey("phone_key_size")
+        val PHONE_LETTERS = booleanPreferencesKey("phone_letters")
+        val PHONE_HAPTICS = booleanPreferencesKey("phone_haptics")
+        val PHONE_KEY_SOUND = intPreferencesKey("phone_key_sound")
+        val PHONE_START_TAB = intPreferencesKey("phone_start_tab")
         val ANIMATION_FPS = intPreferencesKey("animation_fps")
         val REVEAL_ANIMATION = intPreferencesKey("reveal_animation")
         val ANIMATION_SPEED = intPreferencesKey("animation_speed")
@@ -298,6 +307,15 @@ class LauncherPrefs(private val context: Context) {
             magnifyEffect = (prefs[Keys.MAGNIFY_EFFECT] ?: 1).let { if (it in MAGNIFY_EFFECTS.indices) it else 1 },
             searchAutoOpen = prefs[Keys.SEARCH_AUTO_OPEN] ?: true,
             ownPhoneScreen = prefs[Keys.OWN_PHONE_SCREEN] ?: true,
+            phoneConfig = com.eversorhn.laun.ui.PhoneConfig(
+                layout = (prefs[Keys.PHONE_LAYOUT] ?: 0).coerceIn(0, 1),
+                keyEffect = (prefs[Keys.PHONE_KEY_EFFECT] ?: 1).coerceIn(0, com.eversorhn.laun.ui.PHONE_KEY_EFFECTS.size - 1),
+                keySizeDp = (prefs[Keys.PHONE_KEY_SIZE] ?: 84).coerceIn(56, 120),
+                showLetters = prefs[Keys.PHONE_LETTERS] ?: true,
+                haptics = prefs[Keys.PHONE_HAPTICS] ?: true,
+                keySound = (prefs[Keys.PHONE_KEY_SOUND] ?: 0).coerceIn(0, com.eversorhn.laun.ui.PHONE_KEY_SOUNDS.size - 1),
+                startTab = (prefs[Keys.PHONE_START_TAB] ?: 0).coerceIn(0, 3)
+            ),
             animationFps = (prefs[Keys.ANIMATION_FPS] ?: 60).let { if (it in FRAME_RATES) it else 60 },
             revealAnimation = (prefs[Keys.REVEAL_ANIMATION] ?: 0).let {
                 if (it == -1 || it in REVEAL_ANIMATIONS.indices) it else 0
@@ -479,6 +497,18 @@ class LauncherPrefs(private val context: Context) {
 
     suspend fun setOwnPhoneScreen(on: Boolean) {
         context.dataStore.edit { it[Keys.OWN_PHONE_SCREEN] = on }
+    }
+
+    suspend fun setPhoneConfig(c: com.eversorhn.laun.ui.PhoneConfig) {
+        context.dataStore.edit {
+            it[Keys.PHONE_LAYOUT] = c.layout
+            it[Keys.PHONE_KEY_EFFECT] = c.keyEffect
+            it[Keys.PHONE_KEY_SIZE] = c.keySizeDp
+            it[Keys.PHONE_LETTERS] = c.showLetters
+            it[Keys.PHONE_HAPTICS] = c.haptics
+            it[Keys.PHONE_KEY_SOUND] = c.keySound
+            it[Keys.PHONE_START_TAB] = c.startTab
+        }
     }
 
     suspend fun setAnimationFps(fps: Int) {
