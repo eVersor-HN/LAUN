@@ -330,6 +330,8 @@ fun HexGrid(
 
         // Read at pinch start without restarting the pinch detector on every size change.
         val currentHexSize = androidx.compose.runtime.rememberUpdatedState(hexSizeDp)
+        val pinchScale = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+        val pinchCenter = remember { mutableStateOf(Offset.Zero) }
         val layoutResult = remember(
             slotContents, n, hexSizeDp, availWDp, availHDp, freePositionMode, freeformPositions, boxWDp, boxHDp,
             tileSizeOverrides, freeTilePlacement, tileSpacingDp, marginTopDp, marginStartDp
@@ -620,17 +622,32 @@ fun HexGrid(
                     if (!isOpen) return@pointerInput
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
+                        // While the fingers move, the whole grid is only scaled on the GPU (smooth, no
+                        // re-layout per frame); the new SIZE is committed once when the fingers lift.
                         var startDist = 0f
                         var startSize = 0
-                        while (true) {
-                            val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                            val down = ev.changes.filter { it.pressed }
-                            if (down.isEmpty()) break
-                            if (down.size >= 2) {
+                        try {
+                            while (true) {
+                                val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                val down = ev.changes.filter { it.pressed }
+                                if (down.size < 2) {
+                                    if (startDist > 0f) {
+                                        onPinchSize((startSize * pinchScale.floatValue).roundToInt().coerceIn(60, 170))
+                                        startDist = 0f
+                                    }
+                                    if (down.isEmpty()) break else continue
+                                }
                                 val d = (down[0].position - down[1].position).getDistance()
-                                if (startDist == 0f) { startDist = d.coerceAtLeast(1f); startSize = currentHexSize.value }
-                                else onPinchSize((startSize * (d / startDist)).roundToInt().coerceIn(60, 170))
+                                if (startDist == 0f) {
+                                    startDist = d.coerceAtLeast(1f)
+                                    startSize = currentHexSize.value
+                                    pinchCenter.value = (down[0].position + down[1].position) / 2f
+                                } else {
+                                    pinchScale.floatValue = (d / startDist).coerceIn(60f / startSize, 170f / startSize)
+                                }
                             }
+                        } finally {
+                            pinchScale.floatValue = 1f
                         }
                     }
                 }
@@ -980,6 +997,18 @@ fun HexGrid(
                             } else it
                         }
                         .let { if (magnified) it.zIndex(9f) else it }
+                        // PINCH TO RESIZE preview: scale around the pinch center on the GPU only.
+                        .graphicsLayer {
+                            val s = pinchScale.floatValue
+                            if (s != 1f) {
+                                val c = pinchCenter.value
+                                val tx = tile.centerXDp * density.density
+                                val ty = tile.centerYDp * density.density
+                                scaleX = s; scaleY = s
+                                translationX = (tx - c.x) * (s - 1f)
+                                translationY = (ty - c.y) * (s - 1f)
+                            }
+                        }
                 )
                 }
             }
