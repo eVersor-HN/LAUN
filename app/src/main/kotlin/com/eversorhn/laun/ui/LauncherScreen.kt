@@ -311,6 +311,16 @@ fun LauncherScreen(
     val (liveMainMenuDelayMs, setLiveMainMenuDelayMs) =
         rememberLiveSetting(settings.mainMenuDelayMs) { prefs.setMainMenuDelayMs(it) }
     val (liveIconSizePercent, setLiveIconSizePercent) = rememberLiveSetting(settings.iconSizePercent) { prefs.setIconSizePercent(it) }
+    // FRAME RATE above 60: ask the display for its fast mode while LAUN is on screen (otherwise
+    // the system decides, which on many phones means 60 Hz for a launcher).
+    val activityForRate = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    LaunchedEffect(settings.animationFps) {
+        activityForRate?.window?.let { w ->
+            val lp = w.attributes
+            lp.preferredRefreshRate = if (settings.animationFps > 60) settings.animationFps.toFloat() else 0f
+            w.attributes = lp
+        }
+    }
     val (liveTouchMagnify, setLiveTouchMagnify) = rememberLiveSetting(settings.touchMagnifyPercent) { prefs.setTouchMagnifyPercent(it) }
     val (liveLabelSize, setLiveLabelSize) = rememberLiveSetting(settings.labelSizePercent) { prefs.setLabelSizePercent(it) }
     val (liveAnimationSpeed, setLiveAnimationSpeed) = rememberLiveSetting(settings.animationSpeed) { prefs.setAnimationSpeed(it) }
@@ -468,6 +478,7 @@ fun LauncherScreen(
                 intensity = liveBackgroundIntensity / 100f,
                 sizeScale = liveBackgroundEffectSize / 100f,
                 tint = wallpaperTint,
+                maxFps = settings.animationFps,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
@@ -860,6 +871,8 @@ fun LauncherScreen(
             onMagnifyEffectChange = { scope.launch { prefs.setMagnifyEffect(it) } },
             searchAutoOpen = settings.searchAutoOpen,
             onSearchAutoOpenChange = { scope.launch { prefs.setSearchAutoOpen(it) } },
+            animationFps = settings.animationFps,
+            onAnimationFpsChange = { scope.launch { prefs.setAnimationFps(it) } },
             onIconPackClick = { showGlobalIconPack = true },
             revealAnimation = settings.revealAnimation,
             onRevealAnimationChange = { scope.launch { prefs.setRevealAnimation(it) } },

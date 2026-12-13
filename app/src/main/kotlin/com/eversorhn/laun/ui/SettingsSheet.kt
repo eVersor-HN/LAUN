@@ -58,6 +58,7 @@ import com.eversorhn.laun.data.MAX_MENU_DELAY_MS
 import com.eversorhn.laun.data.OLED_BLACK_INDEX
 import com.eversorhn.laun.data.REVEAL_ANIMATIONS
 import com.eversorhn.laun.data.MAGNIFY_EFFECTS
+import com.eversorhn.laun.data.FRAME_RATES
 import com.eversorhn.laun.ui.theme.LaunColors
 import com.eversorhn.laun.ui.theme.MonoFontFamily
 import com.eversorhn.laun.ui.theme.TILE_COLOR_PALETTE
@@ -151,6 +152,8 @@ fun SettingsSheet(
     onMagnifyEffectChange: (Int) -> Unit,
     searchAutoOpen: Boolean,
     onSearchAutoOpenChange: (Boolean) -> Unit,
+    animationFps: Int,
+    onAnimationFpsChange: (Int) -> Unit,
     onIconPackClick: () -> Unit,
     revealAnimation: Int,
     onRevealAnimationChange: (Int) -> Unit,
@@ -402,6 +405,13 @@ fun SettingsSheet(
                 SettingRow(label = "SPEED", value = speedLabel, modifier = Modifier.padding(top = 10.dp)) {
                     CorpoSlider(value = (100 - animationSpeed).toFloat(), onValueChange = { onAnimationSpeedChange(100 - it.roundToInt()) }, valueRange = 0f..100f)
                 }
+                SegmentedRow(
+                    label = "FRAME RATE",
+                    options = FRAME_RATES.map { "$it HZ" },
+                    selected = FRAME_RATES.indexOf(animationFps),
+                    onSelect = { onAnimationFpsChange(FRAME_RATES[it]) },
+                    hint = "30 SAVES BATTERY · 90/120 ONLY HELP ON FAST SCREENS"
+                )
             }
 
             SectionHeader(title = "BACKGROUND", expanded = expandedSection == "BACKGROUND", onClick = { section("BACKGROUND") })
@@ -971,5 +981,52 @@ private fun SectionHeader(
                 .height(1.dp)
                 .background(LaunColors.border)
         )
+    }
+}
+
+/**
+ * A row of step buttons (S / M / L, 30 / 60 / 120 Hz …) — one tap picks a value, no slider to aim.
+ * [options] are the button labels; [selected] is the active index (-1 = none, e.g. a fine-tuned value).
+ */
+@Composable
+internal fun SegmentedRow(
+    label: String,
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    hint: String? = null
+) {
+    Column(modifier = modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(label, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            options.forEachIndexed { i, text ->
+                val on = i == selected
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .background(if (on) LaunColors.fg else LaunColors.bg2)
+                        .border(1.dp, if (on) LaunColors.fg else LaunColors.border)
+                        .clickable { onSelect(i) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text,
+                        color = if (on) LaunColors.bg else LaunColors.fg,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        if (hint != null) {
+            Text(hint, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 9.sp, letterSpacing = 0.6.sp, modifier = Modifier.padding(top = 6.dp))
+        }
     }
 }

@@ -47,6 +47,8 @@ data class LauncherSettings(
     val magnifyEffect: Int = 1,
     /** Search: open the app as soon as the typed text fits only one. */
     val searchAutoOpen: Boolean = true,
+    /** FRAME RATE for animations: one of [FRAME_RATES]. */
+    val animationFps: Int = 60,
     /** -1 = no reveal animation (tiles snap instantly); otherwise an index into [REVEAL_ANIMATIONS]. */
     val revealAnimation: Int = 0,
     val animationSpeed: Int = 50,
@@ -152,6 +154,9 @@ data class LauncherSettings(
  *  new entries are only ever appended. 0 = none. */
 val TILE_EFFECTS = listOf("NONE", "PULSE", "NEON", "PRISM", "ORBIT", "FLICKER", "HEARTBEAT", "GLITCH")
 
+/** FRAME RATE choices (Hz). 30 saves battery; above 60 only helps on 90/120 Hz screens. */
+val FRAME_RATES = listOf(30, 60, 90, 120)
+
 /** MAGNIFY UNDER FINGER effects (2-column picker: keep the count even). */
 val MAGNIFY_EFFECTS = listOf(
     "INSTANT", "SMOOTH", "SPRING", "GLOW", "LOCK-ON", "SPARKS",
@@ -225,6 +230,7 @@ class LauncherPrefs(private val context: Context) {
         val LABEL_SIZE_PERCENT = intPreferencesKey("label_size_percent")
         val MAGNIFY_EFFECT = intPreferencesKey("magnify_effect")
         val SEARCH_AUTO_OPEN = booleanPreferencesKey("search_auto_open")
+        val ANIMATION_FPS = intPreferencesKey("animation_fps")
         val REVEAL_ANIMATION = intPreferencesKey("reveal_animation")
         val ANIMATION_SPEED = intPreferencesKey("animation_speed")
         val SHOW_WALLPAPER = booleanPreferencesKey("show_wallpaper")
@@ -288,6 +294,7 @@ class LauncherPrefs(private val context: Context) {
             labelSizePercent = (prefs[Keys.LABEL_SIZE_PERCENT] ?: 100).coerceIn(70, 160),
             magnifyEffect = (prefs[Keys.MAGNIFY_EFFECT] ?: 1).let { if (it in MAGNIFY_EFFECTS.indices) it else 1 },
             searchAutoOpen = prefs[Keys.SEARCH_AUTO_OPEN] ?: true,
+            animationFps = (prefs[Keys.ANIMATION_FPS] ?: 60).let { if (it in FRAME_RATES) it else 60 },
             revealAnimation = (prefs[Keys.REVEAL_ANIMATION] ?: 0).let {
                 if (it == -1 || it in REVEAL_ANIMATIONS.indices) it else 0
             },
@@ -466,6 +473,10 @@ class LauncherPrefs(private val context: Context) {
         context.dataStore.edit { it[Keys.SEARCH_AUTO_OPEN] = on }
     }
 
+    suspend fun setAnimationFps(fps: Int) {
+        context.dataStore.edit { it[Keys.ANIMATION_FPS] = fps }
+    }
+
     suspend fun setRevealAnimation(index: Int) {
         context.dataStore.edit { it[Keys.REVEAL_ANIMATION] = index.coerceIn(-1, REVEAL_ANIMATIONS.size - 1) }
     }
@@ -548,6 +559,7 @@ class LauncherPrefs(private val context: Context) {
             prefs[Keys.LABEL_SIZE_PERCENT] = d.labelSizePercent
             prefs[Keys.MAGNIFY_EFFECT] = d.magnifyEffect
             prefs[Keys.SEARCH_AUTO_OPEN] = d.searchAutoOpen
+            prefs[Keys.ANIMATION_FPS] = d.animationFps
             prefs[Keys.REVEAL_ANIMATION] = d.revealAnimation
             prefs[Keys.ANIMATION_SPEED] = d.animationSpeed
             prefs[Keys.SHOW_WALLPAPER] = d.showWallpaper

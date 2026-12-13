@@ -120,22 +120,26 @@ fun AnimatedWallpaper(
     /** Color of the effect's own elements — white by default; any tile accent color can replace
      *  it. Doesn't apply to OLED BLACK, which is a flat black fill with nothing to tint. */
     tint: Color = Color.White,
+    /** FRAME RATE: the most frames per second the scene is redrawn at. */
+    maxFps: Int = 60,
     modifier: Modifier = Modifier
 ) {
     if (kind !in BACKGROUND_ANIMATIONS.indices) return
+    // A little under the exact period, so a 60 Hz panel isn't accidentally halved by vsync jitter.
+    val minFrameNs = (1_000_000_000L / maxFps.coerceIn(15, 144)) * 9 / 10
 
     var frameTimeMs by remember { mutableFloatStateOf(0f) }
     // OLED BLACK is a static fill — no frame clock needed, so none is started for it.
     if (kind != OLED_BLACK_INDEX) {
         val lifecycleOwner = LocalLifecycleOwner.current
-        LaunchedEffect(lifecycleOwner) {
+        LaunchedEffect(lifecycleOwner, minFrameNs) {
             var elapsed = frameTimeMs.toDouble()
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 var last = withFrameNanos { it }
                 while (isActive) {
                     val now = withFrameNanos { it }
                     val delta = now - last
-                    if (delta < MIN_FRAME_INTERVAL_NS) continue
+                    if (delta < minFrameNs) continue
                     last = now
                     // Clamped so coming back from a long pause doesn't fast-forward the scene.
                     elapsed = (elapsed + min(delta, 100_000_000L) / 1_000_000.0) % TIME_WRAP_MS
