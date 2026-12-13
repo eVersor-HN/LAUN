@@ -4,6 +4,20 @@ Built forward. Tracked clearly. Newest first.
 
 ---
 
+## 0.8.5 — 2026-12-13
+
+NEW
+
+- GLITCH tile effect: a calm outline that tears sideways at random moments.
+- RADAR WIPE reveal: a radar arm sweeps each tile into view.
+- FREEFORM placement got two switches: ALLOW OVERLAP (drop tiles anywhere, the bigger one stays
+  on top) and ALIGN ASSIST (tiles snap to the center line, to other tiles' rows and to mirrored
+  spots, for symmetric layouts).
+
+CHANGED
+
+- Every option picker now fills its rows completely; no lone option left in the last row.
+
 ## 0.8.4 — 2026-12-12
 
 FIXED
