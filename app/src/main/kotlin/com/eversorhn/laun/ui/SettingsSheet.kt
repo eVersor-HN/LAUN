@@ -149,6 +149,8 @@ fun SettingsSheet(
     onLabelSizePercentChange: (Int) -> Unit,
     magnifyEffect: Int,
     onMagnifyEffectChange: (Int) -> Unit,
+    searchAutoOpen: Boolean,
+    onSearchAutoOpenChange: (Boolean) -> Unit,
     onIconPackClick: () -> Unit,
     revealAnimation: Int,
     onRevealAnimationChange: (Int) -> Unit,
@@ -465,6 +467,7 @@ fun SettingsSheet(
                 if (!isDefaultLauncher) LinkRow(text = "SET AS DEFAULT LAUNCHER", onClick = onSetDefaultLauncher, topPadding = 0.dp)
                 ToggleRow(label = "FULLSCREEN MODE", checked = immersiveEnabled, onCheckedChange = onImmersiveEnabledChange)
                 ToggleRow(label = "ALWAYS SHOW GRID", checked = alwaysShowGrid, onCheckedChange = onAlwaysShowGridChange)
+                ToggleRow(label = "SEARCH: OPEN UNIQUE MATCH", checked = searchAutoOpen, onCheckedChange = onSearchAutoOpenChange)
                 ToggleRow(label = "DOUBLE TAP TO LOCK", checked = doubleTapLock, onCheckedChange = onDoubleTapLockChange)
                 ToggleRow(label = "NOTIFICATION DOTS", checked = notificationDots, onCheckedChange = onNotificationDotsChange)
                 LinkRow(

@@ -734,7 +734,8 @@ fun LauncherScreen(
                 repository.launch(app)
             },
             onHideApp = { app -> scope.launch { prefs.setAppHidden(app.packageName, true) } },
-            onDismiss = { showAppSearch = false }
+            onDismiss = { showAppSearch = false },
+            autoOpen = settings.searchAutoOpen
         )
     }
 
@@ -857,6 +858,8 @@ fun LauncherScreen(
             onLabelSizePercentChange = setLiveLabelSize,
             magnifyEffect = settings.magnifyEffect,
             onMagnifyEffectChange = { scope.launch { prefs.setMagnifyEffect(it) } },
+            searchAutoOpen = settings.searchAutoOpen,
+            onSearchAutoOpenChange = { scope.launch { prefs.setSearchAutoOpen(it) } },
             onIconPackClick = { showGlobalIconPack = true },
             revealAnimation = settings.revealAnimation,
             onRevealAnimationChange = { scope.launch { prefs.setRevealAnimation(it) } },

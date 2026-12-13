@@ -58,14 +58,21 @@ fun AppLaunchSearchSheet(
     immersiveEnabled: Boolean,
     onLaunch: (AppInfo) -> Unit,
     onHideApp: (AppInfo) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** AUTO-OPEN: launch as soon as the typed text fits exactly one app. */
+    autoOpen: Boolean = true
 ) {
     var query by remember { mutableStateOf("") }
+    var launched by remember { mutableStateOf(false) }
     var hideTarget by remember { mutableStateOf<AppInfo?>(null) }
     val filtered = remember(apps, query) { rankApps(apps, query) }
-    // Auto-launch only on a real (substring) match — a lone fuzzy letters-in-order hit is a guess.
-    LaunchedEffect(filtered, query) {
-        if (query.isNotBlank() && filtered.size == 1 && filtered[0].label.contains(query.trim(), ignoreCase = true)) onLaunch(filtered[0])
+    // AUTO-OPEN: as soon as exactly one app name contains everything typed so far (case, accents
+    // and umlauts ignored), open it. Fuzzy letters-in-order hits don't count, they're guesses.
+    LaunchedEffect(query) {
+        val q = searchKey(query.trim())
+        if (!autoOpen || launched || q.isEmpty()) return@LaunchedEffect
+        val hits = apps.filter { searchKey(it.label).contains(q) }
+        if (hits.size == 1) { launched = true; onLaunch(hits[0]) }
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -195,3 +202,8 @@ fun AppLaunchSearchSheet(
         }
     }
 }
+
+/** Lowercase, accents/umlauts folded ("Übersetzer" → "ubersetzer", "ß" → "ss") for matching. */
+internal fun searchKey(s: String): String =
+    java.text.Normalizer.normalize(s.lowercase().replace("ß", "ss"), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
