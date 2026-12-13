@@ -4,6 +4,36 @@ Built forward. Tracked clearly. Newest first.
 
 ---
 
+## 0.8.6 — 2026-12-13
+
+NEW
+
+- MAGNIFY UNDER FINGER (CONTROLS): slide over the tiles and the one under your finger grows; lift
+  to open it. +20 / +35 / +55% (exact value under ADVANCED) and 12 effects: INSTANT, SMOOTH,
+  SPRING, GLOW, LOCK-ON, SPARKS, GLITCH, HOLO, RIPPLE, RADAR, ELEVATE and CALLOUT (the name floats
+  above your finger). A quick flick still swipes; a slow slide that ends off the tiles cancels.
+- Pinch the open grid with two fingers to make all tiles bigger or smaller, smoothly (off while
+  LOCK LAYOUT is on). Two-finger touches never open or move a tile.
+- Search opens the app by itself as soon as only one app name contains what you typed (case,
+  accents and umlauts ignored). Switch: CONTROLS → SEARCH: OPEN UNIQUE MATCH.
+- FRAME RATE (STYLE): 30 / 60 / 90 / 120 Hz for the animated backgrounds. 30 saves battery.
+- TEXT SIZE for tile names, and TILE CODES to hide the small 0x codes.
+- New AURORA background, PRISM tile effect, BLOOM reveal and SPARKS magnify effect.
+
+CHANGED
+
+- Settings reorganized into TILES, LAYOUT, STYLE, STATUS BAR, CONTROLS and SYSTEM, with one-tap
+  step buttons (S / M / L / XL …) instead of sliders. The exact sliders are still there under
+  ADVANCED. Status bar items are now tap-to-toggle chips.
+- No more scan-line effects anywhere: SCAN became PRISM, HOLO SCANLINE became BLOOM, CRT SCANLINES
+  became AURORA, and NEURO LINKS, SERVER GRID and THREAT PING MAP lost their sweeping scan lines.
+  Saved choices carry over to the replacements.
+- Tile names never get cut off any more: they wrap onto up to 3 lines, shrink a little if needed,
+  and very long words are hyphenated.
+- Tablets, landscape, foldables and smaller phones: if your layout would have to shrink a lot to
+  fit, the tiles keep their size and are laid out in the same order instead. Your arrangement
+  stays as it is and comes back on the original screen.
+
 ## 0.8.5 — 2026-12-13
 
 NEW
