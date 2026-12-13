@@ -321,6 +321,17 @@ fun LauncherScreen(
             w.attributes = lp
         }
     }
+    // OWN PHONE SCREEN: the phone app's tile (any app that handles "dial") opens Launcher's own
+    // phone screen instead; calls still go through Android's phone app.
+    var phoneApp by remember { mutableStateOf<com.eversorhn.laun.data.AppInfo?>(null) }
+    val dialerPackages = remember {
+        val pm = context.packageManager
+        pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:1")), 0)
+            .map { it.activityInfo.packageName }.toSet()
+    }
+    fun openApp(app: com.eversorhn.laun.data.AppInfo) {
+        if (settings.ownPhoneScreen && app.realPackage in dialerPackages) phoneApp = app else repository.launch(app)
+    }
     val (liveTouchMagnify, setLiveTouchMagnify) = rememberLiveSetting(settings.touchMagnifyPercent) { prefs.setTouchMagnifyPercent(it) }
     val (liveLabelSize, setLiveLabelSize) = rememberLiveSetting(settings.labelSizePercent) { prefs.setLabelSizePercent(it) }
     val (liveAnimationSpeed, setLiveAnimationSpeed) = rememberLiveSetting(settings.animationSpeed) { prefs.setAnimationSpeed(it) }
@@ -557,7 +568,7 @@ fun LauncherScreen(
                 // back gesture (or task switcher) finds the grid still fully open, and its
                 // predictive-back preview flashes the open grid over the launched app.
                 manualOpen = false
-                repository.launch(app)
+                openApp(app)
             },
             onOpenFolder = { slotIndex, _ -> folderSlot = slotIndex },
             onReorderSlots = { from, to ->
@@ -737,13 +748,22 @@ fun LauncherScreen(
         if (settings.hiddenApps.isEmpty()) emptyList() else apps.filter { it.packageName in settings.hiddenApps }
     }
 
+    phoneApp?.let { app ->
+        PhoneScreen(
+            immersiveEnabled = settings.immersiveEnabled,
+            accent = settings.tileColors[app.packageName]?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: LaunColors.fg,
+            onOpenSystemPhone = { repository.launch(app) },
+            onDismiss = { phoneApp = null }
+        )
+    }
+
     if (showAppSearch) {
         AppLaunchSearchSheet(
             apps = searchableApps,
             immersiveEnabled = settings.immersiveEnabled,
             onLaunch = { app ->
                 showAppSearch = false
-                repository.launch(app)
+                openApp(app)
             },
             onHideApp = { app -> scope.launch { prefs.setAppHidden(app.packageName, true) } },
             onDismiss = { showAppSearch = false },
@@ -765,7 +785,7 @@ fun LauncherScreen(
             apps = slotContents[slot].orEmpty(),
             immersiveEnabled = settings.immersiveEnabled,
             name = settings.folderNames[slot],
-            onLaunch = { app -> repository.launch(app) },
+            onLaunch = { app -> openApp(app) },
             onDismiss = { folderSlot = null }
         )
     }
@@ -872,6 +892,8 @@ fun LauncherScreen(
             onMagnifyEffectChange = { scope.launch { prefs.setMagnifyEffect(it) } },
             searchAutoOpen = settings.searchAutoOpen,
             onSearchAutoOpenChange = { scope.launch { prefs.setSearchAutoOpen(it) } },
+            ownPhoneScreen = settings.ownPhoneScreen,
+            onOwnPhoneScreenChange = { scope.launch { prefs.setOwnPhoneScreen(it) } },
             animationFps = settings.animationFps,
             onAnimationFpsChange = { scope.launch { prefs.setAnimationFps(it) } },
             onIconPackClick = { showGlobalIconPack = true },

@@ -3,6 +3,11 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- OWN PHONE SCREEN: dial directly, show contacts / favorites / recent calls. All optional. -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <!-- WallpaperManager.getDrawable() needs BOTH of these on this device/OS combo — confirmed
          on-device: READ_EXTERNAL_STORAGE alone passes WallpaperManager's own explicit permission
          check but then fails a second, separate AppOps-level check that specifically wants the

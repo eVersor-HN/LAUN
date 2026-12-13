@@ -4,6 +4,17 @@ Built forward. Tracked clearly. Newest first.
 
 ---
 
+## Unreleased
+
+NEW
+
+- Own phone screen: tapping the phone tile opens a Launcher-styled dialer instead of the system
+  app — hex keypad (typing digits also finds contacts by name, T9 style), FAVORITES (your starred
+  contacts as tiles), RECENTS (incoming / outgoing / missed) and CONTACTS with search. The call
+  itself runs through Android's phone app as before; SYSTEM APP opens that app directly.
+  Asks once for contacts, call log and calling; without them it still dials. Switch:
+  CONTROLS → OWN PHONE SCREEN.
+
 ## 0.8.7 — 2026-12-13
 
 CHANGED

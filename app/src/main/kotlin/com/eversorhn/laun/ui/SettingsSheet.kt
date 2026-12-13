@@ -153,6 +153,8 @@ fun SettingsSheet(
     onMagnifyEffectChange: (Int) -> Unit,
     searchAutoOpen: Boolean,
     onSearchAutoOpenChange: (Boolean) -> Unit,
+    ownPhoneScreen: Boolean,
+    onOwnPhoneScreenChange: (Boolean) -> Unit,
     animationFps: Int,
     onAnimationFpsChange: (Int) -> Unit,
     onIconPackClick: () -> Unit,
@@ -524,6 +526,7 @@ fun SettingsSheet(
                     }
                 }
                 ToggleRow(label = "SEARCH: OPEN UNIQUE MATCH", checked = searchAutoOpen, onCheckedChange = onSearchAutoOpenChange)
+                ToggleRow(label = "OWN PHONE SCREEN", checked = ownPhoneScreen, onCheckedChange = onOwnPhoneScreenChange)
                 ToggleRow(label = "DOUBLE TAP TO LOCK", checked = doubleTapLock, onCheckedChange = onDoubleTapLockChange)
                 ToggleRow(label = "ALWAYS SHOW GRID", checked = alwaysShowGrid, onCheckedChange = onAlwaysShowGridChange)
                 ToggleRow(label = "NOTIFICATION DOTS", checked = notificationDots, onCheckedChange = onNotificationDotsChange)
