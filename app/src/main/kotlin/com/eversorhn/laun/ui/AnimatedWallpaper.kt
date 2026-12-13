@@ -156,7 +156,7 @@ fun AnimatedWallpaper(
         val fx = state.fx
         fx.frame(frameTimeMs, intensity, sizeScale, density, tint)
         when (kind) {
-            BG_NEURO_LINKS -> drawNeuroLinks(state.neuro, fx, textMeasurer)
+            BG_NEURO_LINKS -> drawNeuroCalm(state.neuroCalm, fx)
             BG_CIRCUIT_TRACE -> drawCircuitTrace(state.circuit, fx)
             BG_WARP_TUNNEL -> drawWarpTunnel(state.warp, fx)
             BG_SERVER_GRID -> drawServerGrid(state.server, fx)
@@ -221,6 +221,7 @@ private class BackgroundState {
     val fx = Fx()
     val vignette = VignetteState()
     val neuro by lazy { NeuroState() }
+    val neuroCalm by lazy { NeuroCalmState() }
     val circuit by lazy { CircuitState() }
     val warp by lazy { WarpState() }
     val server by lazy { ServerState() }
@@ -2046,4 +2047,112 @@ private fun DrawScope.drawOrbitalRings(st: OrbitState, fx: Fx) {
     drawCircle(fx.c(0.95f), 3.5f * fx.u, Offset(cx, cy))
     drawPath(st.front, fx.c(0.3f), style = Stroke(1.1f * fx.u, join = StrokeJoin.Round))
     drawSatellites(true)
+}
+
+// ============================================================ 1. NEURO LINKS (calm) ============================================================
+// Just the net: nodes drifting slowly in depth, faint links between near neighbours, and now and
+// then a single small electric impulse jumping from one node to a neighbour, which lights up.
+// No HUD, no labels, no cascades.
+
+private class NeuroCalmState {
+    var w = -1f
+    var h = -1f
+    var n = 0
+    var x = FloatArray(0)
+    var y = FloatArray(0)
+    var z = FloatArray(0)
+    var vx = FloatArray(0)
+    var vy = FloatArray(0)
+    var lit = FloatArray(0)
+    /** [from, to, startMs, seed] */
+    val bolts = ArrayList<FloatArray>()
+    var nextBolt = 0f
+    val path = Path()
+}
+
+private fun DrawScope.drawNeuroCalm(st: NeuroCalmState, fx: Fx) {
+    val w = size.width
+    val h = size.height
+    val t = fx.t
+    if (st.w != w || st.h != h) {
+        st.w = w; st.h = h
+        st.n = ((w * h) / (fx.dp * fx.dp * 15000f)).toInt().coerceIn(14, 34)
+        val n = st.n
+        st.x = FloatArray(n) { Random.nextFloat() * w }
+        st.y = FloatArray(n) { Random.nextFloat() * h }
+        st.z = FloatArray(n) { 0.35f + Random.nextFloat() * 0.65f }
+        st.vx = FloatArray(n) { (Random.nextFloat() - 0.5f) * 9f * fx.dp }
+        st.vy = FloatArray(n) { (Random.nextFloat() - 0.5f) * 9f * fx.dp }
+        st.lit = FloatArray(n) { -1e9f }
+        st.bolts.clear()
+        st.nextBolt = t + 1500f
+    }
+    if (fx.rewound) { st.bolts.clear(); st.nextBolt = t + 1500f; st.lit.fill(-1e9f) }
+    val n = st.n
+    val dtS = fx.dt / 1000f
+    val margin = 30f * fx.dp
+    for (k in 0 until n) {
+        // Slow drift; nearer nodes move a touch faster (parallax).
+        st.x[k] += st.vx[k] * dtS * (0.6f + st.z[k])
+        st.y[k] += st.vy[k] * dtS * (0.6f + st.z[k])
+        if (st.x[k] < -margin) st.x[k] += w + 2 * margin else if (st.x[k] > w + margin) st.x[k] -= w + 2 * margin
+        if (st.y[k] < -margin) st.y[k] += h + 2 * margin else if (st.y[k] > h + margin) st.y[k] -= h + 2 * margin
+    }
+    // Faint links between near neighbours.
+    val linkD = 150f * fx.u
+    for (a in 0 until n) for (b in a + 1 until n) {
+        val dx = st.x[a] - st.x[b]
+        val dy = st.y[a] - st.y[b]
+        val d = kotlin.math.sqrt(dx * dx + dy * dy)
+        if (d < linkD) {
+            val al = (1f - d / linkD) * 0.10f * minOf(st.z[a], st.z[b]) * fx.i
+            drawLine(fx.c(al), Offset(st.x[a], st.y[a]), Offset(st.x[b], st.y[b]), strokeWidth = 1f * fx.dp)
+        }
+    }
+    // Now and then: one impulse to a neighbour. Few at once, long pauses.
+    if (t >= st.nextBolt && st.bolts.size < 2) {
+        st.nextBolt = t + 2600f + Random.nextFloat() * 3800f
+        val a = Random.nextInt(n)
+        var best = -1
+        var bestD = Float.MAX_VALUE
+        for (b in 0 until n) if (b != a) {
+            val d = kotlin.math.hypot(st.x[a] - st.x[b], st.y[a] - st.y[b])
+            if (d < linkD * 1.3f && d < bestD) { bestD = d; best = b }
+        }
+        if (best >= 0) { st.bolts += floatArrayOf(a.toFloat(), best.toFloat(), t, Random.nextFloat() * 1000f); st.lit[a] = t }
+    }
+    val boltMs = 420f
+    val it = st.bolts.iterator()
+    while (it.hasNext()) {
+        val bolt = it.next()
+        val a = bolt[0].toInt(); val b = bolt[1].toInt()
+        val p = (t - bolt[2]) / boltMs
+        if (p >= 1f) { st.lit[b] = t; it.remove(); continue }
+        val ax = st.x[a]; val ay = st.y[a]; val bx = st.x[b]; val by = st.y[b]
+        // A jagged bolt that grows from A to B; its zigzag re-rolls every 45 ms (crackle).
+        val segs = 7
+        val roll = ((t / 45f).toInt() + bolt[3].toInt())
+        val nx = -(by - ay); val ny = bx - ax
+        val nl = kotlin.math.hypot(nx, ny).coerceAtLeast(1f)
+        st.path.reset()
+        st.path.moveTo(ax, ay)
+        val reach = minOf(1f, p * 1.6f)
+        val fade = if (p > 0.6f) 1f - (p - 0.6f) / 0.4f else 1f
+        for (s in 1..segs) {
+            val f = s.toFloat() / segs * reach
+            val jitter = if (s == segs && reach >= 1f) 0f else (hash(s, roll, 41) - 0.5f) * 14f * fx.u
+            st.path.lineTo(ax + (bx - ax) * f + nx / nl * jitter, ay + (by - ay) * f + ny / nl * jitter)
+        }
+        drawPath(st.path, fx.c(0.18f * fade * fx.i), style = Stroke(4f * fx.dp, cap = StrokeCap.Round))
+        drawPath(st.path, fx.c(0.85f * fade * fx.i), style = Stroke(1.2f * fx.dp, cap = StrokeCap.Round))
+    }
+    // Nodes, with a short glow after they fire or get hit.
+    for (k in 0 until n) {
+        val z = st.z[k]
+        val since = t - st.lit[k]
+        val flash = if (since in 0f..900f) 1f - since / 900f else 0f
+        val r = (1.6f + 2.2f * z) * fx.u
+        if (flash > 0f) glow(fx, st.x[k], st.y[k], r * 7f, 0.35f * flash * fx.i)
+        drawCircle(fx.c((0.25f + 0.45f * z + 0.3f * flash) * fx.i.coerceAtMost(1.2f)), radius = r, center = Offset(st.x[k], st.y[k]))
+    }
 }

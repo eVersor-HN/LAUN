@@ -4,6 +4,22 @@ Built forward. Tracked clearly. Newest first.
 
 ---
 
+## Unreleased
+
+NEW
+
+- PHONE settings: keypad SYMMETRIC (new default) or HONEYCOMB, key size S / M / L / XL, six key
+  effects (NONE, GLOW, RIPPLE, PULSE, SPARKS, FLASH), optional key sounds (DTMF, BLIP, GLITCH —
+  generated live, no sound files), which tab opens first, letters on keys, vibration.
+
+CHANGED
+
+- Phone screen: swipe left / right between KEYPAD, FAVORITES, RECENTS and CONTACTS. The SYSTEM
+  APP and CLOSE buttons are gone — the back gesture closes it.
+- NEURO LINKS is now calm: just drifting nodes with faint links, and now and then a small electric
+  impulse jumping to a neighbour. No grid, brackets, codes or cascades.
+- The LOOKS row at the top of the settings is gone.
+
 ## 0.8.8 — 2026-12-13
 
 NEW
