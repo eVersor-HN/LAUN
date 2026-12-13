@@ -1573,26 +1573,33 @@ private fun DrawScope.drawCrtScanlines(@Suppress("UNUSED_PARAMETER") st: CrtStat
         val sy = hash(k, 4, 91) * h * 0.7f
         drawCircle(fx.c(0.05f + 0.08f * hash(k, 5, 91)), radius = 1.1f * fx.dp, center = Offset(sx, sy))
     }
-    val step = 7f * fx.dp
+    val step = 6f * fx.dp
+    val path = Path()
     for (ribbon in 0 until 3) {
         val base = h * (0.32f + ribbon * 0.16f)
         val amp = (36f + ribbon * 14f) * fx.u
         val len = (150f + ribbon * 50f) * fx.u
         val speed = 0.00011f + ribbon * 0.00004f
-        val alpha = 0.11f - ribbon * 0.025f
-        var x = 0f
-        while (x <= w + step) {
-            val u = x / w
-            val y = base + sin(u * 5.3f + t * speed * 6f + ribbon * 1.7f) * amp +
-                sin(u * 11.1f - t * speed * 9f) * amp * 0.35f
-            val shimmer = 0.55f + 0.45f * valueNoise(u * 6f + ribbon * 3f, t * 0.00025f, 31 + ribbon)
-            val l = len * (0.7f + 0.5f * shimmer)
-            drawLine(
-                Brush.verticalGradient(0f to fx.c(0f), 1f to fx.c(alpha * shimmer), startY = y - l, endY = y),
-                Offset(x, y - l), Offset(x, y), strokeWidth = step * 1.8f, cap = StrokeCap.Round
-            )
-            x += step
+        val alpha = 0.16f - ribbon * 0.035f
+        // One smooth filled curtain per ribbon: lower edge follows the wave, the upper edge is the
+        // same wave lifted by a shimmering height, filled with a soft fade upward.
+        path.reset()
+        val n = (w / step).toInt() + 2
+        val ys = FloatArray(n)
+        val ls = FloatArray(n)
+        for (i in 0 until n) {
+            val u = i * step / w
+            ys[i] = base + sin(u * 5.3f + t * speed * 6f + ribbon * 1.7f) * amp + sin(u * 11.1f - t * speed * 9f) * amp * 0.35f
+            ls[i] = len * (0.75f + 0.45f * valueNoise(u * 4f + ribbon * 3f, t * 0.00025f, 31 + ribbon))
         }
+        path.moveTo(0f, ys[0])
+        for (i in 1 until n) path.lineTo(i * step, ys[i])
+        for (i in n - 1 downTo 0) path.lineTo(i * step, ys[i] - ls[i])
+        path.close()
+        drawPath(
+            path,
+            Brush.verticalGradient(0f to fx.c(0f), 0.8f to fx.c(alpha * 0.6f), 1f to fx.c(alpha), startY = base - amp - len * 1.2f, endY = base + amp)
+        )
     }
 }
 
