@@ -148,11 +148,11 @@ data class LauncherSettings(
 
 /** Idle effects a single tile can carry while the grid is open — index is what's persisted, so
  *  new entries are only ever appended. 0 = none. */
-val TILE_EFFECTS = listOf("NONE", "PULSE", "NEON", "SCAN", "ORBIT", "FLICKER", "HEARTBEAT", "GLITCH")
+val TILE_EFFECTS = listOf("NONE", "PULSE", "NEON", "PRISM", "ORBIT", "FLICKER", "HEARTBEAT", "GLITCH")
 
 /** MAGNIFY UNDER FINGER effects (2-column picker: keep the count even). */
 val MAGNIFY_EFFECTS = listOf(
-    "INSTANT", "SMOOTH", "SPRING", "GLOW", "LOCK-ON", "SCAN",
+    "INSTANT", "SMOOTH", "SPRING", "GLOW", "LOCK-ON", "SPARKS",
     "GLITCH", "HOLO", "RIPPLE", "RADAR", "ELEVATE", "CALLOUT"
 )
 
@@ -168,7 +168,7 @@ const val MAX_CUSTOM_APP_NAME_LENGTH = 24
  *  entries are only ever appended (HexTile's ANIM_* constants mirror these positions). */
 val REVEAL_ANIMATIONS = listOf(
     "VOLTAGE SURGE", "SIGNAL LOCK-ON", "DATA PACKET PING", "SERVO LOCK ROTATE", "QUANTUM FLICKER",
-    "HOLO SCANLINE", "IRIS APERTURE", "WIREFRAME BUILD", "PIXEL DECODE", "GLITCH SLICE",
+    "BLOOM", "IRIS APERTURE", "WIREFRAME BUILD", "PIXEL DECODE", "GLITCH SLICE",
     "SHUTTER BLINDS", "HEX PULSE", "GYRO SPIN", "DEPLOY DROP", "RADAR WIPE"
 )
 
@@ -178,7 +178,7 @@ val REVEAL_ANIMATIONS = listOf(
 val BACKGROUND_ANIMATIONS = listOf(
     "NEURO LINKS", "CIRCUIT TRACE", "WARP TUNNEL", "SERVER GRID",
     "THREAT PING MAP", "SHARD DRIFT", "CIPHER SCROLL", "STARFIELD DRIFT", "OLED BLACK",
-    "HEX MESH", "RADAR SWEEP", "DATA RAIN", "CRT SCANLINES", "HORIZON GRID",
+    "HEX MESH", "RADAR SWEEP", "DATA RAIN", "AURORA", "HORIZON GRID",
     "WAVEFORM", "DATA STREAM", "BINARY NOISE", "ORBITAL RINGS",
     // The NEURO family (see NeuroWallpapers.kt) — shown grouped right after NEURO LINKS in the picker.
     "NEURO · SYNAPSE BLOOM", "NEURO · GRID ROUTER", "NEURO · DEPTH CORTEX", "NEURO · GLITCH NET",

@@ -330,7 +330,7 @@ internal const val HEX_CHARS = "0123456789ABCDEF"
 // A cyberpunk neural net, deliberately calm: a slow-drifting web over a faint HUD dot grid. A few
 // hub nodes carry rotating reticles and hex IDs. Every few seconds ONE hub fires a single slow
 // cascade (two hops at most): packets travel the links, lighting each link they ride, and land
-// with a ring and lock-on brackets. A slow scan line sweeps down the net, tagging what it passes.
+// with a ring and lock-on brackets. Now and then a node gets tagged.
 
 private const val NEURO_HUBS = 5
 
@@ -423,17 +423,13 @@ private fun DrawScope.drawNeuroLinks(st: NeuroState, fx: Fx, textMeasurer: TextM
 
     // HUD backdrop.
     drawPoints(st.grid, PointMode.Points, fx.c(0.06f), strokeWidth = 1.3f * fx.dp, cap = StrokeCap.Round)
-    val scanSpan = h + 160f * fx.dp
-    val scanY = (t / 11000f % 1f) * scanSpan - 80f * fx.dp
-    drawRect(
-        Brush.verticalGradient(0f to fx.c(0f), 1f to fx.c(0.035f), startY = scanY - 90f * fx.dp, endY = scanY),
-        topLeft = Offset(0f, scanY - 90f * fx.dp), size = Size(w, 90f * fx.dp)
-    )
-    drawLine(fx.c(0.16f), Offset(0f, scanY), Offset(w, scanY), strokeWidth = 1f * fx.dp)
-    if (scanY > st.lastScanY) {
-        for (k in 0 until n) if (st.y[k] > st.lastScanY && st.y[k] <= scanY && st.z[k] > 0.55f) st.lockT[k] = t
+    // Now and then a near node gets tagged with lock-on brackets (no sweeping scan line).
+    val tagSlot = (t / 1400f).toInt()
+    if (tagSlot.toFloat() != st.lastScanY) {
+        st.lastScanY = tagSlot.toFloat()
+        val k = (hash(tagSlot, 7, 3) * n).toInt().coerceIn(0, n - 1)
+        if (st.z[k] > 0.55f) st.lockT[k] = t
     }
-    st.lastScanY = scanY
 
     // Idle links.
     for (a in 0 until n) {
@@ -518,7 +514,7 @@ private fun DrawScope.drawNeuroLinks(st: NeuroState, fx: Fx, textMeasurer: TextM
             val q = age / 900f
             drawCircle(fx.c((1f - q) * 0.55f * st.flashE[k]), (4f + 20f * q) * fx.u, Offset(x, y), style = Stroke(1f * fx.u))
         }
-        // Lock-on brackets: from a cascade hit, or from the scan line passing.
+        // Lock-on brackets: from a cascade hit, or a random tag.
         val lock = max(f, 0.6f * exp(-(t - st.lockT[k]) / 1100f))
         if (lock > 0.03f) {
             val br = (7f + 3f * z) * fx.u
@@ -888,16 +884,15 @@ private fun DrawScope.drawServerGrid(st: ServerState, fx: Fx) {
     drawPath(st.off, fx.c(0.07f))
     drawPath(st.dividers, fx.c(0.08f), style = Stroke(1f * fx.dp))
 
-    val sweepSpan = h + 200f * fx.dp
-    val sweepY = (t / 6500f % 1f) * sweepSpan - 100f * fx.dp
-    val sweepW = 30f * fx.dp
+    // A soft activity wave rolls diagonally through the racks now and then (no scan line).
+    val wavePhase = t / 5200f
     val cols = st.xs.size
     val slot70 = (t / 70f).toInt()
     for (r in st.ys.indices) {
         val y = st.ys[r]
-        val lift = exp(-((y - sweepY) / sweepW).let { it * it }) * 0.45f
         for (c in 0 until cols) {
             val idx = r * cols + c
+            val lift = (sin((wavePhase - (r * 0.11f + c * 0.07f)) * TWO_PI).coerceAtLeast(0f)).let { it * it * it * it } * 0.4f
             var b = when (st.mode[idx]) {
                 1 -> (sin((t + st.ph[idx]) / st.per[idx] * TWO_PI) + 1f) * 0.35f
                 2 -> {
@@ -914,11 +909,6 @@ private fun DrawScope.drawServerGrid(st: ServerState, fx: Fx) {
             if (b > 0.8f) glow(fx, x + st.ledW / 2f, y + st.ledH / 2f, 12f * fx.u, (b - 0.6f) * 0.45f)
         }
     }
-    drawRect(
-        Brush.verticalGradient(0f to fx.c(0f), 1f to fx.c(0.08f), startY = sweepY - 60f * fx.dp, endY = sweepY),
-        topLeft = Offset(0f, sweepY - 60f * fx.dp), size = Size(w, 60f * fx.dp)
-    )
-    drawLine(fx.c(0.3f), Offset(0f, sweepY), Offset(w, sweepY), strokeWidth = 1f * fx.dp)
 }
 
 // ============================================================ 5. THREAT PING MAP ============================================================
@@ -982,13 +972,6 @@ private fun DrawScope.drawThreatMap(st: ThreatState, fx: Fx) {
     drawPoints(st.sea, PointMode.Points, fx.c(0.07f), strokeWidth = 1.5f * fx.u, cap = StrokeCap.Round)
     drawPoints(st.land, PointMode.Points, fx.c(0.3f), strokeWidth = 2.1f * fx.u, cap = StrokeCap.Round)
 
-    // Slow horizontal scan.
-    val scanY = (t * 0.00006f % 1f) * h
-    drawRect(
-        Brush.verticalGradient(0f to fx.c(0f), 1f to fx.c(0.03f), startY = scanY - 80f * fx.dp, endY = scanY),
-        topLeft = Offset(0f, scanY - 80f * fx.dp), size = Size(w, 80f * fx.dp)
-    )
-    drawLine(fx.c(0.22f), Offset(0f, scanY), Offset(w, scanY), strokeWidth = 1f * fx.dp)
 
     if (t >= st.nextAttack && st.land.size > 2 && st.attacks.size < 7) {
         val minD = min(w, h) * 0.3f
@@ -1571,78 +1554,41 @@ private fun DrawScope.drawDataRain(st: RainState, fx: Fx, textMeasurer: TextMeas
     }
 }
 
-// ============================================================ 12. CRT SCANLINES ============================================================
-// An idle CRT: fine raster lines, a rolling refresh band, a slow hum bar, faint mains flicker,
-// sparse static, and the occasional horizontal tear.
+// ============================================================ 12. AURORA ============================================================
+// Slow northern-light curtains: three soft ribbons that ripple and drift, brighter at their lower
+// edge and fading upward, with a faint star dust behind them. (Replaced CRT SCANLINES.)
 
-private class CrtState {
-    val lines = Path()
-    var w = -1f
-    var h = -1f
-    var s = -1f
-    var nextGlitch = 0f
-    var glitchY = 0f
-    var glitchUntil = -1f
-}
+private class CrtState
 
-private fun DrawScope.drawCrtScanlines(st: CrtState, fx: Fx) {
+private fun DrawScope.drawCrtScanlines(@Suppress("UNUSED_PARAMETER") st: CrtState, fx: Fx) {
     val w = size.width
     val h = size.height
     val t = fx.t
-    if (st.w != w || st.h != h || st.s != fx.s) {
-        st.w = w
-        st.h = h
-        st.s = fx.s
-        st.lines.reset()
-        val gap = 3f * fx.u
-        var y = 0f
-        while (y < h) {
-            st.lines.moveTo(0f, y)
-            st.lines.lineTo(w, y)
-            y += gap
+    for (k in 0 until 40) {
+        val sx = hash(k, 3, 91) * w
+        val sy = hash(k, 4, 91) * h * 0.7f
+        drawCircle(fx.c(0.05f + 0.08f * hash(k, 5, 91)), radius = 1.1f * fx.dp, center = Offset(sx, sy))
+    }
+    val step = 7f * fx.dp
+    for (ribbon in 0 until 3) {
+        val base = h * (0.32f + ribbon * 0.16f)
+        val amp = (36f + ribbon * 14f) * fx.u
+        val len = (150f + ribbon * 50f) * fx.u
+        val speed = 0.00011f + ribbon * 0.00004f
+        val alpha = 0.11f - ribbon * 0.025f
+        var x = 0f
+        while (x <= w + step) {
+            val u = x / w
+            val y = base + sin(u * 5.3f + t * speed * 6f + ribbon * 1.7f) * amp +
+                sin(u * 11.1f - t * speed * 9f) * amp * 0.35f
+            val shimmer = 0.55f + 0.45f * valueNoise(u * 6f + ribbon * 3f, t * 0.00025f, 31 + ribbon)
+            val l = len * (0.7f + 0.5f * shimmer)
+            drawLine(
+                Brush.verticalGradient(0f to fx.c(0f), 1f to fx.c(alpha * shimmer), startY = y - l, endY = y),
+                Offset(x, y - l), Offset(x, y), strokeWidth = step * 1.8f, cap = StrokeCap.Round
+            )
+            x += step
         }
-    }
-    if (fx.rewound) st.nextGlitch = t
-    val flicker = 0.94f + 0.06f * valueNoise(t * 0.02f, 0.5f, 11)
-    drawPath(st.lines, fx.c(0.075f * flicker), style = Stroke(1f * fx.dp))
-
-    // Rolling refresh band, brightest at its trailing edge.
-    val band = 170f * fx.u
-    val y = ((t * 0.00018f) % 1f) * (h + band) - band
-    drawRect(
-        Brush.verticalGradient(0f to fx.c(0f), 0.85f to fx.c(0.12f * flicker), 1f to fx.c(0.4f * flicker), startY = y, endY = y + band),
-        topLeft = Offset(0f, y), size = Size(w, band)
-    )
-    glow(fx, w / 2f, y + band, w * 0.6f, 0.05f)
-    // Hum bar: a wide, faint dark band drifting upward.
-    val hum = 240f * fx.dp
-    val hy = h - ((t * 0.00004f) % 1f) * (h + hum)
-    drawRect(
-        Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.35f), 1f to Color.Transparent, startY = hy, endY = hy + hum),
-        topLeft = Offset(0f, hy), size = Size(w, hum)
-    )
-    // Sparse static: short dashes, re-rolled every 50 ms.
-    val slot = (t / 50f).toInt()
-    for (k in 0 until 14) {
-        val sx = hash(k, slot, 1) * w
-        val sy = hash(k, slot, 2) * h
-        val len = (4f + hash(k, slot, 3) * 26f) * fx.u
-        drawLine(fx.c(0.1f + hash(k, slot, 4) * 0.25f), Offset(sx, sy), Offset(sx + len, sy), strokeWidth = 1f * fx.dp)
-    }
-    // Rare horizontal tearing.
-    if (t > st.nextGlitch) {
-        st.nextGlitch = t + 2500f + Random.nextFloat() * 4500f
-        st.glitchY = Random.nextFloat() * h
-        st.glitchUntil = t + 90f + Random.nextFloat() * 140f
-    }
-    if (t < st.glitchUntil) {
-        val gh = (6f + Random.nextFloat() * 14f) * fx.u
-        val shift = (Random.nextFloat() - 0.5f) * 50f * fx.u
-        clipRect(top = st.glitchY, bottom = st.glitchY + gh) {
-            translate(left = shift) { drawPath(st.lines, fx.c(0.3f), style = Stroke(1f * fx.dp)) }
-        }
-        drawRect(fx.c(0.2f), Offset(shift, st.glitchY), Size(w, gh))
-        drawRect(LaunColors.bg, Offset(if (shift > 0) 0f else w + shift, st.glitchY), Size(abs(shift), gh))
     }
 }
 

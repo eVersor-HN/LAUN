@@ -310,14 +310,15 @@ private fun ContentDrawScope.drawReveal(kind: Int, t: Float, cache: RevealDrawCa
 
     when (kind) {
         ANIM_HOLO_SCANLINE -> {
-            // A hologram materializing: content exists only above the scan line, which sweeps
-            // top to bottom with a soft glow trailing it.
-            val scanY = top + (bottom - top) * t
-            clipRect(top = 0f, bottom = scanY) { this@drawReveal.drawContent() }
-            clipPath(cache.hex) {
-                val glow = 12f * density
-                drawRect(fg.copy(alpha = 0.22f * endFade), Offset(left, scanY - glow), Size(right - left, glow))
-                drawRect(fg.copy(alpha = 0.95f * endFade), Offset(left, scanY - 1f * density), Size(right - left, 1.5f * density))
+            // BLOOM (replaced HOLO SCANLINE): the tile flashes in as pure light that cools down into
+            // its face, while a soft halo settles from slightly outside onto the edge.
+            this@drawReveal.drawContent()
+            val flash = (1f - t).let { it * it }
+            clipPath(cache.hex) { drawRect(fg.copy(alpha = 0.85f * flash)) }
+            val settle = 1f + 0.25f * (1f - t)
+            for (k in 0..2) {
+                buildHexPath(cache.scratch, size.width, size.height, RENDER_SCALE * (settle + k * 0.04f))
+                drawPath(cache.scratch, fg.copy(alpha = (0.5f / (k + 1)) * endFade), style = Stroke(width = (1.5f + k * 2.5f) * density))
             }
         }
         ANIM_IRIS_APERTURE -> {
@@ -839,22 +840,15 @@ private fun ContentDrawScope.drawTileEffect(kind: Int, t: Float, color: Color, r
             val flick = if (cellNoise((t * 60).toInt(), 7, seed) > 0.97f) 0.35f else 1f
             glow(flick)
         }
-        3 -> { // SCAN — a light band sweeping down through the tile (1.6s)
-            val p = (t * 3f) % 1f
-            val top = h / 2f - h / 2f * RENDER_SCALE
-            val bottom = h / 2f + h / 2f * RENDER_SCALE
-            val y = top + (bottom - top) * p
-            clipPath(cache.hex) {
-                val band = 18f * dp
-                drawRect(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        0f to color.copy(alpha = 0f), 1f to color.copy(alpha = 0.35f * reveal), startY = y - band, endY = y
-                    ),
-                    topLeft = Offset(0f, y - band), size = Size(w, band)
-                )
-                drawRect(color.copy(alpha = 0.9f * reveal), topLeft = Offset(0f, y - 1f * dp), size = Size(w, 1.5f * dp))
+        3 -> { // PRISM (replaced SCAN) — the outline slowly cycles through the spectrum, tinted by the color
+            val hsv = FloatArray(3)
+            android.graphics.Color.colorToHSV(android.graphics.Color.argb(255, (color.red * 255).toInt(), (color.green * 255).toInt(), (color.blue * 255).toInt()), hsv)
+            for (k in 0..2) {
+                val hue = (hsv[0] + t * 360f + k * 40f) % 360f
+                val c = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.75f, 1f)))
+                buildHexPath(cache.scratch, w, h, RENDER_SCALE * (1f + k * 0.035f))
+                drawPath(cache.scratch, c.copy(alpha = (0.75f / (k + 1)) * reveal), style = Stroke(width = (1.6f + k * 2f) * dp))
             }
-            ring(RENDER_SCALE, 0.35f, 1f * dp)
         }
         4 -> { // ORBIT — a light running along the hex border (2.4s per lap)
             val len = cache.hexLength
@@ -893,11 +887,6 @@ private fun ContentDrawScope.drawTileEffect(kind: Int, t: Float, color: Color, r
                 val dx = (cellNoise(slot, 12, seed) - 0.5f) * 14f * dp
                 translate(left = dx) { ring(RENDER_SCALE, 0.9f, 2f * dp) }
                 translate(left = -dx * 0.6f) { ring(RENDER_SCALE, 0.5f, 1.5f * dp) }
-                // One torn scanline band through the face.
-                val y = h * (0.2f + 0.6f * cellNoise(slot, 13, seed))
-                clipPath(cache.hex) {
-                    drawRect(color.copy(alpha = 0.35f * reveal), topLeft = Offset(dx, y), size = Size(w, 3f * dp))
-                }
             }
         }
     }
@@ -1005,17 +994,18 @@ private fun ContentDrawScope.drawMagnifyEffect(kind: Int, t: Float, m: Float, co
                 }
             }
         }
-        MAG_SCAN -> { // a bright band sweeping down the face, fast
-            val p = (t * 4f) % 1f
-            val y = h * (0.08f + 0.84f * p)
-            clipPath(cache.hex) {
-                val band = 22f * dp
-                drawRect(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(0f to color.copy(alpha = 0f), 1f to color.copy(alpha = 0.55f * m), startY = y - band, endY = y),
-                    topLeft = Offset(0f, y - band), size = Size(w, band)
-                )
-                drawRect(color.copy(alpha = 0.9f * m), topLeft = Offset(0f, y), size = Size(w, 1.5f * dp))
+        MAG_SCAN -> { // SPARKS: bright sparks fly off the outline and fade
+            buildHexPath(cache.scratch, w, h, RENDER_SCALE)
+            cache.measure.setPath(cache.scratch, forceClosed = true)
+            val len = cache.measure.length
+            for (k in 0 until 14) {
+                val life = (t * 3f + cellNoise(k, 31, seed)) % 1f
+                val p = cache.measure.getPosition(len * cellNoise(k, 32, seed))
+                val dir = Offset(p.x - w / 2f, p.y - h / 2f).let { it / (it.getDistance().coerceAtLeast(1f)) }
+                val d = life * 22f * dp
+                drawCircle(color.copy(alpha = (1f - life) * m), radius = (2.2f - 1.4f * life) * dp, center = p + dir * d)
             }
+            cache.measure.setPath(cache.hex, forceClosed = true)
             ring(RENDER_SCALE, 0.9f, 2f * dp)
         }
         MAG_GLITCH -> { // RGB-split outline that jitters constantly
@@ -1032,14 +1022,8 @@ private fun ContentDrawScope.drawMagnifyEffect(kind: Int, t: Float, m: Float, co
                 drawPath(cache.scratch, Color(0xFF00E5FF).copy(alpha = 0.6f * m), style = Stroke(width = 1.5f * dp))
             }
         }
-        MAG_HOLO -> { // hologram: fine scanlines over the face and a flickering outline
-            clipPath(cache.hex) {
-                var y = (t * 8f % 1f) * 4f * dp
-                while (y < h) {
-                    drawRect(color.copy(alpha = 0.16f * m), topLeft = Offset(0f, y), size = Size(w, 1f * dp))
-                    y += 4f * dp
-                }
-            }
+        MAG_HOLO -> { // hologram: a translucent light veil over the face and a flickering outline
+            clipPath(cache.hex) { drawRect(color.copy(alpha = (0.10f + 0.06f * kotlin.math.sin(t * 6 * tau)) * m)) }
             val flick = if (cellNoise((t * 50).toInt(), 23, seed) > 0.8f) 0.4f else 1f
             ring(RENDER_SCALE, flick, 1.8f * dp)
         }
