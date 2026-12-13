@@ -4,6 +4,24 @@ Built forward. Tracked clearly. Newest first.
 
 ---
 
+## 0.8.7 — 2026-12-13
+
+CHANGED
+
+- The app is now called Launcher everywhere (GitHub: github.com/eVersor-HN/Launcher — old links
+  still redirect). Layout exports are saved as launcher-layout.json; older layout files still
+  import.
+- LOCK LAYOUT is now LOCK TILES: tiles can't be moved, resized, edited or filled, and their menu
+  stays closed. A long press on a tile opens the normal settings menu instead.
+
+FIXED
+
+- Dragging tiles works reliably again in every placement mode: after the pick-up vibration you
+  now have 0.65 s (was 0.35 s) before the tile menu opens by itself, and any deliberate movement
+  starts the drag instead.
+- FREEFORM without ALLOW OVERLAP no longer throws a dropped tile into the top-left corner — hidden
+  empty cells don't count as obstacles any more.
+
 ## 0.8.6 — 2026-12-13
 
 NEW
