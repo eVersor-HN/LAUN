@@ -4,7 +4,7 @@ Built forward. Tracked clearly. Newest first.
 
 ---
 
-## Unreleased
+## 0.8.8 — 2026-12-13
 
 NEW
 
