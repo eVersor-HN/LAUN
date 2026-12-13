@@ -77,7 +77,7 @@ fun IconPackPickerSheet(
     val context = LocalContext.current
     val repository = remember { IconPackRepository(context) }
 
-    val builtinPack = remember { IconPackInfo(BUILTIN_ICON_PACK, "Launcher ICONS") }
+    val builtinPack = remember { IconPackInfo(BUILTIN_ICON_PACK, "LAUNCHER ICONS") }
     var packs by remember { mutableStateOf<List<IconPackInfo>?>(null) }
     LaunchedEffect(Unit) { packs = repository.listInstalledPacks() }
 

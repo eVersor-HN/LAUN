@@ -40,7 +40,7 @@ const val BUILTIN_ICON_STROKE = 3.2f
  * installed icon packs use — it can never collide with a real one, since Android package names
  * can't contain a space.
  */
-const val BUILTIN_ICON_PACK = "Launcher BUILT-IN"
+const val BUILTIN_ICON_PACK = "LAUN BUILT-IN" // persisted id, keep as is
 
 val BUILTIN_ICON_CATEGORIES: List<String> = listOf(
     "Communication",

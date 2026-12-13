@@ -388,7 +388,7 @@ fun LauncherScreen(
         if (uri != null) reloadScope.launch {
             val json = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }.getOrNull() }
             val ok = json != null && prefs.importJson(json)
-            android.widget.Toast.makeText(context, if (ok) "LAYOUT IMPORTED" else "NOT A Launcher LAYOUT FILE", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(context, if (ok) "LAYOUT IMPORTED" else "NOT A LAUNCHER LAYOUT FILE", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -933,7 +933,7 @@ fun LauncherScreen(
             onConfirm = {
                 scope.launch {
                     val ok = prefs.importJson(json)
-                    android.widget.Toast.makeText(context, if (ok) "LAYOUT IMPORTED" else "NOT A Launcher LAYOUT FILE", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, if (ok) "LAYOUT IMPORTED" else "NOT A LAUNCHER LAYOUT FILE", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 onPendingImportDone()
             },

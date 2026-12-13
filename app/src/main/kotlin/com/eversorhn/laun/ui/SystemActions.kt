@@ -85,7 +85,7 @@ internal fun GlobalIconPackDialog(immersiveEnabled: Boolean, onPick: (String?) -
             when {
                 list == null -> Text("LOADING…", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, modifier = Modifier.padding(top = 14.dp))
                 list.isEmpty() -> Text(
-                    "NO ICON PACKS INSTALLED — ANY PACK FOR NOVA/LAWNCHAIR WORKS. Launcher'S OWN GLYPHS: TILE MENU → CHOOSE ICON",
+                    "NO ICON PACKS INSTALLED — ANY PACK FOR NOVA/LAWNCHAIR WORKS. LAUNCHER'S OWN GLYPHS: TILE MENU → CHOOSE ICON",
                     color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 9.sp, letterSpacing = 0.6.sp, modifier = Modifier.padding(top = 14.dp)
                 )
                 else -> list.forEach { p -> DialogRow(p.label) { onPick(p.packageName) } }

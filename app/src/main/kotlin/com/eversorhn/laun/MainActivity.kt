@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
                 runCatching { contentResolver.openInputStream(uri ?: return@runCatching null)?.use { it.readBytes().decodeToString() } }.getOrNull()
             }
             if (text != null && (text.contains("\"launcher_backup\"") || text.contains("\"laun_backup\""))) pendingImportJson = text
-            else android.widget.Toast.makeText(this@MainActivity, "NOT A Launcher LAYOUT FILE", android.widget.Toast.LENGTH_SHORT).show()
+            else android.widget.Toast.makeText(this@MainActivity, "NOT A LAUNCHER LAYOUT FILE", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
