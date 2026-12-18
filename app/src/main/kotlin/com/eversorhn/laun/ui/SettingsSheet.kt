@@ -1165,7 +1165,7 @@ internal fun PhoneConfigControls(phoneConfig: PhoneConfig, onPhoneConfigChange: 
     SegmentedRow(label = "KEYPAD", options = PHONE_LAYOUTS, selected = phoneConfig.layout, onSelect = { onPhoneConfigChange(phoneConfig.copy(layout = it)) })
     SegmentedRow(label = "KEY SIZE", options = listOf("S", "M", "L", "XL"), selected = PHONE_KEY_STEPS.indexOf(phoneConfig.keySizeDp), onSelect = { onPhoneConfigChange(phoneConfig.copy(keySizeDp = PHONE_KEY_STEPS[it])) })
     ChoiceGrid(label = "KEY EFFECT", options = PHONE_KEY_EFFECTS, selected = phoneConfig.keyEffect, onSelect = { onPhoneConfigChange(phoneConfig.copy(keyEffect = it)) })
-    SegmentedRow(label = "KEY SOUND", options = PHONE_KEY_SOUNDS, selected = phoneConfig.keySound, onSelect = { onPhoneConfigChange(phoneConfig.copy(keySound = it)) })
+    ChoiceGrid(label = "KEY SOUND", options = PHONE_KEY_SOUNDS, selected = phoneConfig.keySound, onSelect = { onPhoneConfigChange(phoneConfig.copy(keySound = it)) })
     SegmentedRow(label = "OPENS ON", options = PHONE_START_TABS, selected = phoneConfig.startTab, onSelect = { onPhoneConfigChange(phoneConfig.copy(startTab = it)) })
     ToggleRow(label = "LAUNCHER BACKGROUND", checked = phoneConfig.showBackground, onCheckedChange = { onPhoneConfigChange(phoneConfig.copy(showBackground = it)) })
     if (phoneConfig.showBackground) {

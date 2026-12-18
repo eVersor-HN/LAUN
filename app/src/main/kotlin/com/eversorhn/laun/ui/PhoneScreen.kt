@@ -263,7 +263,10 @@ data class PhoneConfig(
 )
 
 val PHONE_KEY_EFFECTS = listOf("NONE", "GLOW", "RIPPLE", "PULSE", "SPARKS", "FLASH")
-val PHONE_KEY_SOUNDS = listOf("OFF", "DTMF", "BLIP", "GLITCH")
+val PHONE_KEY_SOUNDS = listOf(
+    "OFF", "DTMF", "BLIP", "GLITCH", "LASER", "SONAR", "CLICK", "KEYBOARD", "BUBBLE", "ZAP", "COIN", "DROP",
+    "BELL", "PLUCK", "BASS", "NEON HUM", "DATA", "CHIME", "VOID", "MEOW", "WOOF"
+)
 val PHONE_LAYOUTS = listOf("SYMMETRIC", "HONEYCOMB")
 val PHONE_START_TABS = PHONE_TABS
 
@@ -442,34 +445,79 @@ private class KeyTones {
     private fun synth(kind: Int, ch: Char): ShortArray {
         val keys = "123456789*0#+"
         val i = keys.indexOf(ch).coerceAtLeast(0)
-        val rowF = floatArrayOf(697f, 770f, 852f, 941f)
-        val colF = floatArrayOf(1209f, 1336f, 1477f)
-        val ms = when (kind) { 1 -> 110; 2 -> 70; else -> 90 }
+        val step = 1f + i * 0.045f                       // gentle pitch rise across the keys
+        val rnd = java.util.Random(31L * kind + i)
+        val ms = when (kind) { 6 -> 20; 7 -> 45; 12, 17, 18 -> 320; 19 -> 380; 20 -> 220; 13 -> 260; 5 -> 240; else -> 110 }
         val n = rate * ms / 1000
-        val out = ShortArray(n)
-        val seed = i * 7919
+        val out = FloatArray(n)
+        val tau = (2 * Math.PI).toFloat()
+        fun sin(f: Float, t: Float) = kotlin.math.sin(tau * f * t)
+        fun sq(f: Float, t: Float) = if (((t * f) % 1f) < 0.5f) 1f else -1f
+        fun saw(f: Float, t: Float) = ((t * f) % 1f) * 2f - 1f
+        fun noise() = rnd.nextFloat() * 2f - 1f
+        var phase = 0f
+        // Karplus-Strong buffer for PLUCK.
+        val ks = FloatArray((rate / (196f * step)).toInt().coerceAtLeast(2)) { noise() }
+        var ksI = 0
+        // One-pole low-pass state for noisy sounds.
+        var lp = 0f
         for (s in 0 until n) {
             val t = s.toFloat() / rate
-            val env = minOf(1f, s / (rate * 0.004f)) * (1f - s.toFloat() / n).let { it * it }
-            val v = when (kind) {
-                1 -> (kotlin.math.sin(2 * Math.PI * rowF[(i / 3).coerceAtMost(3)] * t) + kotlin.math.sin(2 * Math.PI * colF[i % 3] * t)).toFloat() * 0.35f
-                2 -> {
-                    // Square-wave chirp, pitch rising per key.
-                    val f = 900f + i * 95f + 600f * (s.toFloat() / n)
-                    if (kotlin.math.sin(2 * Math.PI * f * t) >= 0) 0.28f else -0.28f
+            val p = s.toFloat() / n                      // 0..1 through the sound
+            val dec = (1f - p).let { it * it }
+            out[s] = when (kind) {
+                1 -> { val rowF = floatArrayOf(697f, 770f, 852f, 941f); val colF = floatArrayOf(1209f, 1336f, 1477f)
+                    (sin(rowF[(i / 3).coerceAtMost(3)], t) + sin(colF[i % 3], t)) * 0.35f * dec }
+                2 -> sq(900f * step + 600f * p, t) * 0.25f * dec                                   // BLIP
+                3 -> { val f = 420f * step; val hold = rnd.nextFloat() * 2 - 1                   // GLITCH
+                    val v = if ((s / 400) % 3 == 0) hold else saw(f, t); (kotlin.math.round(v * 6f) / 6f) * 0.3f * dec }
+                4 -> { phase += tau * (2400f * step * (1f - p) + 260f) / rate; kotlin.math.sin(phase) * 0.35f * dec }  // LASER
+                5 -> { val f = 1150f * step; (sin(f, t) + 0.4f * sin(f, (t - 0.07f).coerceAtLeast(0f)) * (if (t > 0.07f) 1f else 0f)) * 0.3f * kotlin.math.exp(-p * 5f) } // SONAR
+                6 -> { lp += 0.5f * (noise() - lp); lp * 0.8f * (1f - p) }                       // CLICK
+                7 -> { lp += 0.35f * (noise() - lp); (if (p < 0.25f) lp * 0.9f else 0f) + sin(150f * step, t) * 0.4f * kotlin.math.exp(-p * 6f) } // KEYBOARD
+                8 -> { phase += tau * (300f + 700f * p * p) * step / rate; kotlin.math.sin(phase) * 0.35f * kotlin.math.sin(Math.PI.toFloat() * p) } // BUBBLE
+                9 -> (noise() * 0.5f + sq(80f * step, t) * 0.5f) * 0.3f * dec * (if ((s / 220) % 2 == 0) 1f else 0.4f) // ZAP
+                10 -> sq(if (p < 0.35f) 988f * step else 1319f * step, t) * 0.22f * (if (p < 0.35f) 1f else dec)    // COIN
+                11 -> { phase += tau * (600f + 900f * p) * step / rate; kotlin.math.sin(phase) * 0.4f * kotlin.math.exp(-p * 7f) } // DROP
+                12 -> { val f = 520f * step; (sin(f, t) + 0.5f * sin(f * 2.76f, t) + 0.25f * sin(f * 5.4f, t)) * 0.25f * kotlin.math.exp(-p * 4f) } // BELL
+                13 -> { val a = ks[ksI]; val b = ks[(ksI + 1) % ks.size]; ks[ksI] = (a + b) * 0.497f; ksI = (ksI + 1) % ks.size; a * 0.5f } // PLUCK
+                14 -> (sin(62f * step, t) + 0.35f * sin(124f * step, t)) * 0.55f * dec                // BASS
+                15 -> { val f = 120f * step; (saw(f, t) * 0.5f + sin(f * 2, t) * 0.3f) * 0.3f * (0.6f + 0.4f * kotlin.math.sin(tau * 31f * t)) * dec } // NEON HUM
+                16 -> sq(800f + 1600f * ((s / (rate / 125)) * 7919 % 97) / 97f, t) * 0.2f * dec      // DATA
+                17 -> { val f = 660f * step; (sin(f, t) + 0.7f * sin(f * 1.5f, t)) * 0.25f * kotlin.math.exp(-p * 3.5f) } // CHIME
+                18 -> { var v = 0f; for (e in 0..4) { val td = t - e * 0.05f; if (td > 0f) v += sin(200f * step, td) * kotlin.math.exp(-td * 9f) * (0.6f / (e + 1)) }; v * 0.6f } // VOID
+                19 -> {                                                                         // MEOW
+                    // Pitch rises then falls ("mi-a-u"), vowel formants glide i → a → u.
+                    val f0 = (520f + 260f * kotlin.math.sin(Math.PI.toFloat() * p) - 120f * p) * (0.92f + 0.08f * step)
+                    phase += tau * f0 / rate
+                    val f1 = if (p < 0.5f) 350f + 700f * (p / 0.5f) else 1050f - 700f * ((p - 0.5f) / 0.5f)
+                    val f2 = if (p < 0.4f) 2300f - 800f * (p / 0.4f) else 1500f - 700f * ((p - 0.4f) / 0.6f)
+                    var v = 0f
+                    for (k in 1..14) {
+                        val fk = f0 * k
+                        val g = kotlin.math.exp(-((fk - f1) / 260f).let { it * it }) + 0.6f * kotlin.math.exp(-((fk - f2) / 340f).let { it * it })
+                        v += kotlin.math.sin(phase * k) * g / k * 2f
+                    }
+                    v * 0.35f * kotlin.math.sin(Math.PI.toFloat() * p).coerceAtLeast(0f).let { kotlin.math.sqrt(it) }
                 }
-                else -> {
-                    // Bit-crushed saw with random sample-and-hold jumps.
-                    val f = 420f + i * 60f
-                    val saw = ((t * f) % 1f) * 2f - 1f
-                    val hold = ((s / 90) * 1103515245 + seed).let { ((it ushr 8) and 0xFF) / 255f * 2f - 1f }
-                    val mix = if ((s / 400) % 3 == 0) hold else saw
-                    (kotlin.math.round(mix * 6f) / 6f) * 0.3f
+                else -> {                                                                       // WUFF (bark)
+                    // Sharp attack, pitch dropping fast, rough throat noise through a ~900 Hz formant.
+                    val f0 = (380f - 220f * p) * (0.9f + 0.1f * step)
+                    phase += tau * f0 / rate
+                    lp += 0.25f * (noise() - lp)
+                    var v = 0f
+                    for (k in 1..10) { val fk = f0 * k; val g = kotlin.math.exp(-((fk - 900f) / 420f).let { it * it }) + 0.4f; v += kotlin.math.sin(phase * k) * g / k }
+                    val env = (if (p < 0.04f) p / 0.04f else kotlin.math.exp(-(p - 0.04f) * 6f)) * (if (p > 0.55f) 0.5f else 1f)
+                    (v * 0.45f + lp * 0.5f) * env
                 }
             }
-            out[s] = (v * env * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
         }
-        return out
+        // Soft fade-in/out so nothing clicks, then 16-bit.
+        val fade = (rate * 0.003f).toInt()
+        return ShortArray(n) { s ->
+            val g = minOf(1f, s / fade.toFloat(), (n - 1 - s) / fade.toFloat()).coerceAtLeast(0f)
+            (out[s].coerceIn(-1f, 1f) * g * Short.MAX_VALUE).toInt().toShort()
+        }
     }
 }
 
