@@ -655,6 +655,14 @@ fun LauncherScreen(
         }
     }
 
+    val searchableApps = remember(apps, settings.hiddenApps) {
+        if (settings.hiddenApps.isEmpty()) apps else apps.filterNot { it.packageName in settings.hiddenApps }
+    }
+    val hiddenAppList = remember(apps, settings.hiddenApps) {
+        if (settings.hiddenApps.isEmpty()) emptyList() else apps.filter { it.packageName in settings.hiddenApps }
+    }
+    // Tile menus, pickers, phone, search, folders.
+    Isolated {
     colorPickerSlot?.let { slot ->
         val slotApps = colorPickerApps
         val colorKey = slotApps.firstOrNull()?.packageName
@@ -765,12 +773,6 @@ fun LauncherScreen(
     // and the tile picker still offers it (hiding is about decluttering search, not disowning the
     // app). Filtered against the live installed set so an uninstalled-but-still-hidden package
     // never shows up as a ghost row in the HIDDEN APPS list either.
-    val searchableApps = remember(apps, settings.hiddenApps) {
-        if (settings.hiddenApps.isEmpty()) apps else apps.filterNot { it.packageName in settings.hiddenApps }
-    }
-    val hiddenAppList = remember(apps, settings.hiddenApps) {
-        if (settings.hiddenApps.isEmpty()) emptyList() else apps.filter { it.packageName in settings.hiddenApps }
-    }
 
     phoneApp?.let { app ->
         PhoneScreen(
@@ -838,6 +840,7 @@ fun LauncherScreen(
         )
     }
 
+    }
     // AUTO-FILL: every empty grid cell gets the next not-yet-placed app, alphabetically — one
     // tap instead of three per tile. Hidden apps and Launcher itself are skipped.
     fun fillEmptyTiles(byUsage: Boolean = false) {
@@ -852,6 +855,8 @@ fun LauncherScreen(
         scope.launch { prefs.fillSlots(emptyCells.zip(free).associate { (slot, app) -> slot to app.packageName }) }
     }
 
+    // Settings.
+    Isolated {
     if (showSettings) {
         LaunchedEffect(Unit) { stableSnapshot = prefs.exportJson(); undoSnapshot = null }
         LaunchedEffect(settings) {
@@ -1034,6 +1039,9 @@ fun LauncherScreen(
         )
     }
 
+    }
+    // Import, effects, permissions, hints.
+    Isolated {
     pendingImport?.let { json ->
         ConfirmDialog(
             title = "IMPORT LAYOUT",
@@ -1161,4 +1169,13 @@ fun LauncherScreen(
             }
         )
     }
+    }
 }
+
+/**
+ * Runs [content] as its own composable. LauncherScreen grew past the JVM's 64 KB limit for one
+ * method ("Method too large"); every overlay group goes through here so each becomes a separate,
+ * smaller method.
+ */
+@Composable
+private fun Isolated(content: @Composable () -> Unit) = content()

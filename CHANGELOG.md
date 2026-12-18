@@ -8,6 +8,10 @@ Built forward. Tracked clearly. Newest first.
 
 FIXED
 
+- Very fast typing stays exact: contact suggestions are matched off the main thread. Tested on the
+  device with 100 taps at up to ~20 per second: every digit in order, no audio dropouts.
+- The home screen's main function had grown past the JVM's 64 KB method limit; it is split now
+  (this could break builds and cause odd start-up crashes).
 - Fast dialing: digits got lost (the number kept collapsing to the last digit) and key tones crackled.
   Keys now always add to the current number, and tones are mixed into one continuous audio stream
   with soft edges instead of cutting each other off — tested with 70 random taps at mixed speeds
@@ -28,6 +32,12 @@ FIXED
 
 NEW
 
+- PASTE a phone number from the clipboard (left of the number, or long-press the number); "tel:",
+  spaces, dashes and brackets are dropped.
+- RIGHT THUMB / LEFT THUMB: CALL sits in the free corner next to the bottom row, the keys at the
+  very bottom.
+- Numbers up to 20 characters — the longest dialable number (15 digits after the longest
+  international prefix "0011"); the readout shrinks so it always fits on one line.
 - 12 new tile effects: CIRCUIT, DATASTREAM, CORP SEAL, ICE WALL, SONAR, ARC, HOLO, COUNTDOWN,
   SYNAPSE, OVERCLOCK, FIREWALL, REBOOT (20 in total).
 - CYBER backgrounds: MEGACITY, NEON RAIN, HOLO GLOBE, CYBER EYE.

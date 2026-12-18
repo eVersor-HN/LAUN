@@ -113,7 +113,7 @@ fun PhoneScreen(
     var showConfig by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = config.startTab.coerceIn(0, 3)) { PHONE_TABS.size }
-    var number by remember { mutableStateOf(initialNumber) }
+    var number by remember { mutableStateOf(initialNumber.take(MAX_DIAL_LENGTH)) }
     var query by remember { mutableStateOf("") }
     var contacts by remember { mutableStateOf<List<PhoneContact>>(emptyList()) }
     var recents by remember { mutableStateOf<List<RecentCall>>(emptyList()) }
@@ -141,6 +141,13 @@ fun PhoneScreen(
     fun assign(d: Int, c: PhoneContact?) {
         val rest = config.quickCalls.filterValues { c == null || !sameNumber(it, c.number) } - d
         onConfigChange(config.copy(quickCalls = if (c != null) rest + (d to c.number) else rest))
+    }
+
+    // Contact suggestions while typing: T9 keys built once per contact list, matching runs off the
+    // main thread and is dropped when the next key comes in — typing never waits for it.
+    val t9Index = remember(contacts) { contacts.map { Triple(it, it.number.filter(Char::isDigit), t9Key(it.name)) } }
+    val suggestions by androidx.compose.runtime.produceState(emptyList<PhoneContact>(), number, t9Index) {
+        value = withContext(Dispatchers.Default) { matchByNumber(t9Index, number) }
     }
 
     fun call(n: String) {
@@ -185,9 +192,9 @@ fun PhoneScreen(
                 0 -> KeypadTab(
                     number = number,
                     accent = accent,
-                    suggestions = remember(number, contacts) { matchByNumber(contacts, number) },
+                    suggestions = suggestions,
                     onNumber = { number = it },
-                    onAppend = { number += it },
+                    onAppend = { if (number.length < MAX_DIAL_LENGTH) number += it },
                     onCall = { call(number) },
                     onPickSuggestion = { call(it.number) },
                     config = config,
@@ -336,6 +343,10 @@ data class PhoneConfig(
 )
 
 const val QUICK_CALL_HOLD_MS = 2000L
+
+/** The longest number anyone can dial: 15 digits (the E.164 maximum, country code included) after
+ *  the longest international prefix ("0011", Australia) = 19, plus room for one * / # / + = 20. */
+const val MAX_DIAL_LENGTH = 20
 /** Held this long before the quick-call ring shows — taps stay clean. */
 const val QUICK_CALL_SHOW_MS = 450L
 
@@ -391,13 +402,29 @@ private fun KeypadTab(
             }
         }
         // Number readout with a backspace (long-press clears) — right above the keys, like any dialer.
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        val context = LocalContext.current
+        // PASTE: a number from the clipboard ("tel:", spaces, dashes and brackets are dropped).
+        // The clipboard is only read on a tap, never by itself.
+        fun paste() {
+            val clean = phoneNumberFrom(clipboard.getText()?.text.orEmpty())
+            if (clean != null) onNumber(clean.take(MAX_DIAL_LENGTH))
+            else android.widget.Toast.makeText(context, "NO PHONE NUMBER IN THE CLIPBOARD", android.widget.Toast.LENGTH_SHORT).show()
+        }
         Row(modifier = Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.width(44.dp))
+            Box(modifier = Modifier.width(44.dp), contentAlignment = Alignment.Center) {
+                Text("PASTE", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 8.sp, letterSpacing = 1.sp, modifier = Modifier.clickable { paste() }.padding(vertical = 12.dp, horizontal = 2.dp))
+            }
             Text(
                 text = number.ifEmpty { "_" },
                 color = if (number.isEmpty()) LaunColors.dim else LaunColors.fg,
-                fontFamily = MonoFontFamily, fontSize = if (number.length > 13) 22.sp else 30.sp, letterSpacing = 2.sp,
-                textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.weight(1f)
+                // Shrinks step by step so even the longest possible number stays on one line.
+                fontFamily = MonoFontFamily,
+                fontSize = when { number.length > 16 -> 17.sp; number.length > 13 -> 21.sp; else -> 30.sp },
+                letterSpacing = if (number.length > 16) 0.5.sp else 2.sp,
+                textAlign = TextAlign.Center, maxLines = 1,
+                // Long-press the number to paste, too.
+                modifier = Modifier.weight(1f).combinedClickable(onClick = {}, onLongClick = { paste() })
             )
             Box(modifier = Modifier.width(44.dp), contentAlignment = Alignment.Center) {
                 if (number.isNotEmpty()) Text(
@@ -409,6 +436,7 @@ private fun KeypadTab(
         Spacer(Modifier.height(8.dp))
         // The thumb layouts sit on their hand's side of the screen.
         val keypadAlign = when (config.layout) { 4 -> Alignment.CenterEnd; 5 -> Alignment.CenterStart; else -> Alignment.Center }
+        val thumb = config.layout == 4 || config.layout == 5
         androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = keypadAlign) {
             // Never wider than the screen: the key shrinks if the chosen size wouldn't fit.
             // Row shifts in key widths. Interlocking layouts (any shift) nest their rows into each
@@ -453,19 +481,32 @@ private fun KeypadTab(
                         )
                     }
                 }
+                // Thumb layouts: CALL sits in the free corner beside the bottom row, nested into the
+                // honeycomb — right under the thumb, no extra row below the keys.
+                if (thumb) {
+                    val callX = if (config.layout == 4) keyW * 3f else keyW * 0.5f
+                    CallHex(number.isNotEmpty(), accent, onCall, Modifier.offset(callX, stepY * 3).size(keyW, keyH).padding(3.dp))
+                }
             }
         }
+        if (!thumb) {
         Spacer(Modifier.height(14.dp))
-        // Call button in the phone tile's color.
-        Box(
-            modifier = Modifier.size(width = 96.dp, height = 96.dp * 1.1547f).clip(HexShape).background(accent.copy(alpha = 0.22f))
-                .border(2.dp, accent, HexShape).clickable(enabled = number.isNotEmpty(), onClick = onCall),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("CALL", color = if (number.isEmpty()) LaunColors.dim else LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 13.sp, letterSpacing = 2.sp)
+        CallHex(number.isNotEmpty(), accent, onCall, Modifier.size(width = 96.dp, height = 96.dp * 1.1547f))
         }
         Spacer(Modifier.height(8.dp))
     }
+}
+
+/** CALL in the phone's color. */
+@Composable
+private fun CallHex(enabled: Boolean, accent: Color, onCall: () -> Unit, modifier: Modifier) {
+        Box(
+            modifier = modifier.clip(HexShape).background(accent.copy(alpha = 0.22f))
+                .border(2.dp, accent, HexShape).clickable(enabled = enabled, onClick = onCall),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("CALL", color = if (!enabled) LaunColors.dim else LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 13.sp, letterSpacing = 2.sp)
+        }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -774,11 +815,20 @@ private fun Hint(text: String) {
 }
 
 /** Contacts whose number contains the typed digits, or whose name fits the typed keys (T9). */
-private fun matchByNumber(contacts: List<PhoneContact>, typed: String): List<PhoneContact> {
+/** The phone number in pasted text — "tel:" links, spaces, dashes, dots and brackets dropped, a
+ *  leading + kept. null if there aren't at least 3 digits. */
+internal fun phoneNumberFrom(text: String): String? {
+    val raw = text.trim().removePrefix("tel:").removePrefix("TEL:")
+    val clean = raw.filterIndexed { i, ch -> ch.isDigit() || ch == '*' || ch == '#' || (ch == '+' && raw.substring(0, i).none { it.isDigit() }) }
+    return clean.takeIf { it.count(Char::isDigit) >= 3 }
+}
+
+private fun t9Key(name: String) = searchKey(name).map { ch -> KEY_LETTERS.entries.firstOrNull { it.value.contains(ch.uppercaseChar()) }?.key ?: ch }.joinToString("")
+
+private fun matchByNumber(index: List<Triple<PhoneContact, String, String>>, typed: String): List<PhoneContact> {
     val digits = typed.filter(Char::isDigit)
     if (digits.length < 2) return emptyList()
-    fun t9(name: String) = searchKey(name).map { ch -> KEY_LETTERS.entries.firstOrNull { it.value.contains(ch.uppercaseChar()) }?.key ?: ch }.joinToString("")
-    return contacts.filter { it.number.filter(Char::isDigit).contains(digits) || t9(it.name).contains(digits) }.distinctBy { it.name + it.number }
+    return index.filter { (_, num, t9) -> num.contains(digits) || t9.contains(digits) }.map { it.first }.distinctBy { it.name + it.number }.take(4)
 }
 
 private suspend fun loadContacts(context: Context): List<PhoneContact> = withContext(Dispatchers.IO) {
