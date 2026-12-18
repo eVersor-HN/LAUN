@@ -751,7 +751,7 @@ fun LauncherScreen(
     phoneApp?.let { app ->
         PhoneScreen(
             immersiveEnabled = settings.immersiveEnabled,
-            accent = settings.tileColors[app.packageName]?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: LaunColors.fg,
+            accent = (settings.phoneConfig.accentColor ?: settings.tileColors[app.packageName])?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: LaunColors.fg,
             onOpenSystemPhone = { repository.launch(app) },
             onDismiss = { phoneApp = null },
             config = settings.phoneConfig,

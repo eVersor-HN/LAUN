@@ -166,7 +166,7 @@ fun PhoneScreen(
                 1 -> {
                     val favs = contacts.filter { it.starred }.distinctBy { it.name }
                     if (favs.isEmpty()) Hint(if (contacts.isEmpty()) "ALLOW CONTACTS TO SEE FAVORITES" else "STAR CONTACTS IN YOUR CONTACTS APP TO SEE THEM HERE")
-                    LazyVerticalGrid(columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    LazyVerticalGrid(columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically), modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
                         items(favs.size, span = { i -> androidx.compose.foundation.lazy.grid.GridItemSpan(if (i == favs.size - 1 && favs.size % 2 == 1) 2 else 1) }) { i ->
                             val c = favs[i]
                             Column(
@@ -183,7 +183,8 @@ fun PhoneScreen(
                 }
                 2 -> {
                     if (recents.isEmpty()) Hint(if (granted(Manifest.permission.READ_CALL_LOG)) "NO CALLS YET" else "CALL LOG NOT ALLOWED — APP INFO → PERMISSIONS → CALL LOGS")
-                    LazyColumn(modifier = Modifier.padding(top = 8.dp)) {
+                    // Centered while short, scrolls once longer — keeps the rows within thumb reach.
+                    LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterVertically)) {
                         items(recents) { r ->
                             // Name from the contacts when the call log has none cached.
                             val named = if (r.name != null) r else r.copy(name = contacts.firstOrNull { sameNumber(it.number, r.number) }?.name)
@@ -192,14 +193,13 @@ fun PhoneScreen(
                     }
                 }
                 else -> {
-                    SearchField(query = query, onQueryChange = { query = it }, autoFocus = false, onSubmit = {})
                     val shown = remember(query, contacts) {
                         val q = searchKey(query.trim())
                         contacts.filter { q.isEmpty() || searchKey(it.name).contains(q) || it.number.filter(Char::isDigit).contains(q.filter(Char::isDigit).ifEmpty { "\u0000" }) }
                             .distinctBy { it.name + it.number }
                     }
                     if (contacts.isEmpty()) Hint("ALLOW CONTACTS TO SEE THEM HERE")
-                    LazyColumn(modifier = Modifier.padding(top = 8.dp)) {
+                    LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterVertically)) {
                         items(shown) { c ->
                             Row(modifier = Modifier.fillMaxWidth().clickable { call(c.number) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(c.name, color = LaunColors.fg, fontFamily = HeadFontFamily, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -207,6 +207,8 @@ fun PhoneScreen(
                             }
                         }
                     }
+                    // Search at the bottom, within thumb reach.
+                    SearchField(query = query, onQueryChange = { query = it }, autoFocus = false, onSubmit = {})
                 }
             }
             }
@@ -255,7 +257,9 @@ data class PhoneConfig(
     /** Show the launcher's own background behind the phone screen. */
     val showBackground: Boolean = true,
     /** How much it is darkened for readability, percent. */
-    val dimPercent: Int = 55
+    val dimPercent: Int = 55,
+    /** Phone screen accent (#RRGGBB); null = the phone tile's color. */
+    val accentColor: String? = null
 )
 
 val PHONE_KEY_EFFECTS = listOf("NONE", "GLOW", "RIPPLE", "PULSE", "SPARKS", "FLASH")
@@ -396,10 +400,16 @@ private fun HexKey(modifier: Modifier, label: String, sub: String, accent: Color
             .combinedClickable(onClick = { pressCount++; onClick() }, onLongClick = onLongClick?.let { { pressCount++; it() } }),
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, color = LaunColors.fg, fontFamily = HeadFontFamily, fontSize = 24.sp)
-            if (sub.isNotEmpty()) Text(sub, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 8.sp, letterSpacing = 1.sp)
-        }
+        // The digit sits exactly in the key's center; letters hang below it without pushing it up.
+        Text(
+            label, color = LaunColors.fg, fontFamily = HeadFontFamily, fontSize = 24.sp, textAlign = TextAlign.Center,
+            style = androidx.compose.ui.text.TextStyle(
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both)
+            ),
+            modifier = Modifier.align(Alignment.Center)
+        )
+        if (sub.isNotEmpty()) Text(sub, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 8.sp, letterSpacing = 1.sp, modifier = Modifier.align(Alignment.Center).offset(y = 19.dp))
     }
 }
 

@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.changedToUp
@@ -1150,6 +1151,17 @@ private fun ChoiceGrid(label: String, options: List<String>, selected: Int, onSe
 /** Every PHONE screen option — shown in Settings → PHONE and behind the gear on the phone screen. */
 @Composable
 internal fun PhoneConfigControls(phoneConfig: PhoneConfig, onPhoneConfigChange: (PhoneConfig) -> Unit) {
+    Text("COLOR", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp, modifier = Modifier.padding(top = 6.dp))
+    TILE_COLOR_PALETTE.chunked(5).forEach { row ->
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            row.forEach { col ->
+                val hex = String.format("#%06X", 0xFFFFFF and col.toArgb())
+                val on = phoneConfig.accentColor.equals(hex, ignoreCase = true)
+                Box(modifier = Modifier.weight(1f).height(34.dp).background(col).border(if (on) 3.dp else 0.dp, LaunColors.fg).clickable { onPhoneConfigChange(phoneConfig.copy(accentColor = hex)) })
+            }
+        }
+    }
+    LinkRow(text = if (phoneConfig.accentColor == null) "✓ SAME AS PHONE TILE" else "SAME AS PHONE TILE", onClick = { onPhoneConfigChange(phoneConfig.copy(accentColor = null)) }, topPadding = 6.dp)
     SegmentedRow(label = "KEYPAD", options = PHONE_LAYOUTS, selected = phoneConfig.layout, onSelect = { onPhoneConfigChange(phoneConfig.copy(layout = it)) })
     SegmentedRow(label = "KEY SIZE", options = listOf("S", "M", "L", "XL"), selected = PHONE_KEY_STEPS.indexOf(phoneConfig.keySizeDp), onSelect = { onPhoneConfigChange(phoneConfig.copy(keySizeDp = PHONE_KEY_STEPS[it])) })
     ChoiceGrid(label = "KEY EFFECT", options = PHONE_KEY_EFFECTS, selected = phoneConfig.keyEffect, onSelect = { onPhoneConfigChange(phoneConfig.copy(keyEffect = it)) })
