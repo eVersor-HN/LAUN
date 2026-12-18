@@ -136,6 +136,10 @@ fun SettingsSheet(
     onHudShowBluetoothChange: (Boolean) -> Unit,
     hudShowCursor: Boolean,
     onHudShowCursorChange: (Boolean) -> Unit,
+    hudCustomText: String = "",
+    lockScreenLine: Boolean = true,
+    onLockScreenLineChange: (Boolean) -> Unit = {},
+    onHudCustomTextChange: (String) -> Unit = {},
     immersiveEnabled: Boolean,
     onImmersiveEnabledChange: (Boolean) -> Unit,
     alwaysShowGrid: Boolean,
@@ -464,6 +468,7 @@ fun SettingsSheet(
                     onSelect = { onAnimationFpsChange(FRAME_RATES[it]) },
                     hint = "30 SAVES BATTERY · 90/120 ONLY HELP ON FAST SCREENS"
                 )
+                LockScreenControls(lockScreenLine, onLockScreenLineChange)
             }
 
             // ---- STATUS BAR: tap an item to show or hide it ----
@@ -484,6 +489,7 @@ fun SettingsSheet(
                         add(Triple("MILLISECONDS", hudShowClockMillis && hudShowClock, { v: Boolean -> if (hudShowClock) onHudShowClockMillisChange(v) }))
                     }
                     ChipGrid(items = chips, disabled = buildSet { if (!hudShowBattery) add("BATTERY %"); if (!hudShowClock) add("MILLISECONDS") })
+                    StatusTextField(hudCustomText, onHudCustomTextChange)
                 }
                 Text(
                     text = "TAP AN ITEM TO SHOW OR HIDE IT · ON THE HOME SCREEN, TAP THE CLOCK FOR ALARMS AND THE BATTERY FOR BATTERY SETTINGS",
@@ -1178,9 +1184,55 @@ internal fun PhoneConfigControls(phoneConfig: PhoneConfig, onPhoneConfigChange: 
     }
     ToggleRow(label = "LETTERS ON KEYS", checked = phoneConfig.showLetters, onCheckedChange = { onPhoneConfigChange(phoneConfig.copy(showLetters = it)) })
     ToggleRow(label = "VIBRATE ON KEYS", checked = phoneConfig.haptics, onCheckedChange = { onPhoneConfigChange(phoneConfig.copy(haptics = it)) })
+    SegmentedRow(label = "QUICK CALL RING (HOLD A DIGIT 2 S)", options = listOf("FILLS UP", "DRAINS"), selected = if (phoneConfig.holdRingDrain) 1 else 0, onSelect = { onPhoneConfigChange(phoneConfig.copy(holdRingDrain = it == 1)) })
+    Text("QUICK CALLS: KEY 1–9 CALLS YOUR FAVORITES IN ORDER, OR WHOEVER YOU GIVE THAT KEY (LONG-PRESS A CONTACT). AN EMPTY KEY ASKS FOR A CONTACT.", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 9.sp, letterSpacing = 0.6.sp, modifier = Modifier.padding(top = 6.dp))
 }
 
 private val PHONE_DIM_STEPS = listOf(0, 30, 55, 80)
+
+/** LOCK SCREEN: Launcher's background as Android's live wallpaper (home + lock screen). */
+@Composable
+private fun LockScreenControls(line: Boolean, onLine: (Boolean) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var active by remember { mutableStateOf(false) }
+    fun refresh() { active = runCatching { android.app.WallpaperManager.getInstance(context).wallpaperInfo?.packageName == context.packageName }.getOrDefault(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { refresh() }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { refresh() }
+    Text("LOCK SCREEN", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp, modifier = Modifier.padding(top = 12.dp))
+    if (active) Text("✓ THE LOCK SCREEN SHOWS THIS BACKGROUND — CHANGES HERE APPLY THERE TOO", color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 9.sp, letterSpacing = 0.6.sp, modifier = Modifier.padding(top = 6.dp))
+    LinkRow(text = if (active) "CHANGE ANDROID WALLPAPER" else "SHOW THIS BACKGROUND ON THE LOCK SCREEN", topPadding = 6.dp, onClick = {
+        val intent = if (active) android.content.Intent(android.content.Intent.ACTION_SET_WALLPAPER)
+        else android.content.Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
+            android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+            android.content.ComponentName(context, com.eversorhn.laun.ui.LauncherLiveWallpaper::class.java)
+        )
+        runCatching { picker.launch(intent) }.onFailure { runCatching { picker.launch(android.content.Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)) } }
+    })
+    ToggleRow(label = "TERMINAL LINE ON THE LOCK SCREEN", checked = line, onCheckedChange = onLine)
+}
+
+/** OWN TEXT: typed into the status bar instead of STANDBY / ACTIVE (types itself out there). */
+@Composable
+private fun StatusTextField(value: String, onChange: (String) -> Unit) {
+    // Seeded once: re-seeding from every stored value while typing could drop fast keystrokes.
+    var text by remember { mutableStateOf(value) }
+    Text("OWN TEXT (INSTEAD OF STANDBY / ACTIVE)", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp, modifier = Modifier.padding(top = 10.dp))
+    Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp).border(1.dp, LaunColors.border).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(">", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 13.sp, modifier = Modifier.padding(end = 8.dp))
+        Box(modifier = Modifier.weight(1f)) {
+            if (text.isEmpty()) Text("STANDBY / ACTIVE", color = LaunColors.dim2, fontFamily = MonoFontFamily, fontSize = 13.sp)
+            androidx.compose.foundation.text.BasicTextField(
+                value = text,
+                onValueChange = { v -> val t = v.replace("\n", " ").take(24); text = t; onChange(t) },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 13.sp, letterSpacing = 1.sp),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(LaunColors.fg),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (text.isNotEmpty()) Text("✕", color = LaunColors.dim, fontSize = 13.sp, modifier = Modifier.clickable { text = ""; onChange("") }.padding(start = 8.dp))
+    }
+}
 
 /**
  * OWN CALL SCREEN: Launcher as Android's default phone app (needed for its own in-call screen),

@@ -112,6 +112,8 @@ fun StatusBar(
     showWifi: Boolean,
     showBluetooth: Boolean,
     showCursor: Boolean,
+    /** Own text instead of ACTIVE / STANDBY; empty = those. */
+    customText: String = "",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -261,7 +263,14 @@ fun StatusBar(
         ) {
             if (showStatus) {
                 MonoText(">", LaunColors.dim)
-                MonoText(if (isOpen) "ACTIVE" else "STANDBY", LaunColors.fg)
+                // Types itself out, terminal-style, whenever it changes.
+                val full = customText.trim().ifEmpty { if (isOpen) "ACTIVE" else "STANDBY" }
+                var shown by remember { mutableIntStateOf(full.length) }
+                LaunchedEffect(full) {
+                    shown = 0
+                    while (shown < full.length) { delay(45); shown++ }
+                }
+                MonoText(full.take(shown), LaunColors.fg)
             }
             if (showCursor) {
                 Box(

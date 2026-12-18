@@ -242,7 +242,11 @@ fun LauncherScreen(
     // singleTask onNewIntent path) can't drift apart again — they previously each listed a
     // different subset and both missed app search and the icon picker entirely, leaving those
     // stuck open after a home gesture.
+    // OWN PHONE SCREEN: the phone app's tile (any app that handles "dial") opens Launcher's own
+    // phone screen. Closed with every other overlay — HOME used to leave it open.
+    var phoneApp by remember { mutableStateOf<com.eversorhn.laun.data.AppInfo?>(null) }
     fun closeAllOverlays() {
+        phoneApp = null
         manualOpen = false
         showSettings = false
         colorPickerSlot = null
@@ -323,7 +327,6 @@ fun LauncherScreen(
     }
     // OWN PHONE SCREEN: the phone app's tile (any app that handles "dial") opens Launcher's own
     // phone screen instead; calls still go through Android's phone app.
-    var phoneApp by remember { mutableStateOf<com.eversorhn.laun.data.AppInfo?>(null) }
     val dialerPackages = remember {
         val pm = context.packageManager
         pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:1")), 0)
@@ -622,6 +625,7 @@ fun LauncherScreen(
                 showWifi = settings.hudShowWifi,
                 showBluetooth = settings.hudShowBluetooth,
                 showCursor = settings.hudShowCursor,
+                customText = settings.hudCustomText,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
@@ -895,6 +899,10 @@ fun LauncherScreen(
             onHudShowBluetoothChange = { scope.launch { prefs.setHudShowBluetooth(it) } },
             hudShowCursor = settings.hudShowCursor,
             onHudShowCursorChange = { scope.launch { prefs.setHudShowCursor(it) } },
+            hudCustomText = settings.hudCustomText,
+            lockScreenLine = settings.lockScreenLine,
+            onLockScreenLineChange = { scope.launch { prefs.setLockScreenLine(it) } },
+            onHudCustomTextChange = { scope.launch { prefs.setHudCustomText(it) } },
             immersiveEnabled = settings.immersiveEnabled,
             onImmersiveEnabledChange = {
                 scope.launch { prefs.setImmersiveEnabled(it) }

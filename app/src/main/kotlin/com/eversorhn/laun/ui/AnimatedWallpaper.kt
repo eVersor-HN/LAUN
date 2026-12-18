@@ -153,8 +153,14 @@ fun AnimatedWallpaper(
     val state = remember(kind) { BackgroundState() }
 
     Canvas(modifier = modifier.fillMaxSize().alpha(opacity.coerceIn(0f, 1f))) {
+        drawBackgroundScene(kind, state, frameTimeMs, intensity, sizeScale, tint, textMeasurer)
+    }
+}
+
+/** One frame of background [kind] — shared by the home screen and the live wallpaper (lock screen). */
+internal fun DrawScope.drawBackgroundScene(kind: Int, state: BackgroundState, timeMs: Float, intensity: Float, sizeScale: Float, tint: Color, textMeasurer: TextMeasurer) {
         val fx = state.fx
-        fx.frame(frameTimeMs, intensity, sizeScale, density, tint)
+        fx.frame(timeMs, intensity, sizeScale, density, tint)
         when (kind) {
             BG_NEURO_LINKS -> drawNeuroCalm(state.neuroCalm, fx)
             BG_CIRCUIT_TRACE -> drawCircuitTrace(state.circuit, fx)
@@ -177,7 +183,6 @@ fun AnimatedWallpaper(
             else -> drawNeuroVariant(kind, state.neuroVariants, fx, textMeasurer)
         }
         if (kind != OLED_BLACK_INDEX) drawVignette(state.vignette)
-    }
 }
 
 // ============================================================ SHARED ============================================================
@@ -217,7 +222,7 @@ internal class Fx {
     fun c(alpha: Float): Color = tint.copy(alpha = (alpha * i).coerceIn(0f, 1f))
 }
 
-private class BackgroundState {
+internal class BackgroundState {
     val fx = Fx()
     val vignette = VignetteState()
     val neuro by lazy { NeuroState() }
@@ -307,7 +312,7 @@ internal fun DrawScope.glow(fx: Fx, x: Float, y: Float, radius: Float, alpha: Fl
     )
 }
 
-private class VignetteState {
+internal class VignetteState {
     var w = -1f
     var h = -1f
     var brush: Brush? = null
@@ -339,7 +344,7 @@ internal const val HEX_CHARS = "0123456789ABCDEF"
 
 private const val NEURO_HUBS = 5
 
-private class NeuroState {
+internal class NeuroState {
     var w = -1f
     var h = -1f
     var s = -1f
@@ -562,7 +567,7 @@ private fun DrawScope.drawNeuroLinks(st: NeuroState, fx: Fx, textMeasurer: TextM
 // A real-looking PCB: 45°-routed traces, vias, and a couple of chips with pins that traces fan out
 // of. Packets run the traces with a glowing head and a fading tail and flash the via they land on.
 
-private class Trace(val path: Path, val length: Float, val end: Offset) {
+internal class Trace(val path: Path, val length: Float, val end: Offset) {
     val measure = PathMeasure().also { it.setPath(path, false) }
     var head = 0f
     var speed = 0f
@@ -570,7 +575,7 @@ private class Trace(val path: Path, val length: Float, val end: Offset) {
     var arrivedT = -1e9f
 }
 
-private class CircuitState {
+internal class CircuitState {
     var w = -1f
     var h = -1f
     var s = -1f
@@ -716,7 +721,7 @@ private const val WARP_NEAR = 0.35f
 private const val WARP_SPAN = 9f
 private const val WARP_PARTICLES = 90
 
-private class WarpState {
+internal class WarpState {
     val z = FloatArray(WARP_RINGS)
     val order = IntArray(WARP_RINGS)
     val px = Array(WARP_RINGS) { FloatArray(WARP_SIDES) }
@@ -824,7 +829,7 @@ private fun DrawScope.drawWarpTunnel(st: WarpState, fx: Fx) {
 // A rack of status LEDs grouped into units: idle LEDs breathe, busy ones flicker in disk-activity
 // bursts, a few burn steady, and a diagnostic sweep rolls down the rack lifting every row it passes.
 
-private class ServerState {
+internal class ServerState {
     var w = -1f
     var h = -1f
     var s = -1f
@@ -921,12 +926,12 @@ private fun DrawScope.drawServerGrid(st: ServerState, fx: Fx) {
 // across to another with a glowing head and fading trail, ending in an impact ring with target
 // brackets — the classic SOC threat map.
 
-private class Attack(
+internal class Attack(
     val ax: Float, val ay: Float, val cx: Float, val cy: Float, val bx: Float, val by: Float,
     val start: Float, val dur: Float
 )
 
-private class ThreatState {
+internal class ThreatState {
     var w = -1f
     var h = -1f
     var s = -1f
@@ -1048,7 +1053,7 @@ private fun DrawScope.drawThreatMap(st: ThreatState, fx: Fx) {
 // Hexagonal shards rising through three depth planes, tumbling in 3D (they flatten edge-on and
 // catch a glint when they turn face-on), swaying gently.
 
-private class ShardState {
+internal class ShardState {
     var w = -1f
     var h = -1f
     var n = 0
@@ -1117,11 +1122,11 @@ private fun DrawScope.drawShardDrift(st: ShardState, fx: Fx) {
 // Full-screen rows of hex scrolling at their own speeds and depths. A decode band sweeps down the
 // screen brightening what it passes, and random rows flash as they "decrypt".
 
-private class CipherRow(val layout: TextLayoutResult, val durationMs: Float, val reverse: Boolean, val base: Float) {
+internal class CipherRow(val layout: TextLayoutResult, val durationMs: Float, val reverse: Boolean, val base: Float) {
     var flashT = -1e9f
 }
 
-private class CipherState {
+internal class CipherState {
     var rows: List<CipherRow> = emptyList()
     var w = -1f
     var h = -1f
@@ -1199,7 +1204,7 @@ private fun DrawScope.drawCipherScroll(st: CipherState, fx: Fx, textMeasurer: Te
 // A true 3D star flight: stars are points in space projected through a camera that slowly rolls
 // and breathes its speed; near stars streak and glow, far ones twinkle.
 
-private class StarState {
+internal class StarState {
     var w = -1f
     var h = -1f
     var n = 0
@@ -1263,7 +1268,7 @@ private fun DrawScope.drawStarfield(st: StarState, fx: Fx) {
 // A honeycomb lit by a slowly wandering light, with activation waves spreading out across the cells
 // and a few cells softly breathing on their own.
 
-private class HexMeshState {
+internal class HexMeshState {
     var w = -1f
     var h = -1f
     var s = -1f
@@ -1374,7 +1379,7 @@ private fun DrawScope.drawHexMesh(st: HexMeshState, fx: Fx) {
 // contacts that light up when the beam crosses them — moving ones leave a fading track and get
 // bracketed.
 
-private class RadarState {
+internal class RadarState {
     var w = -1f
     var h = -1f
     var s = -1f
@@ -1485,7 +1490,7 @@ private fun DrawScope.drawRadarSweep(st: RadarState, fx: Fx) {
 // Two layers of falling hex — a smaller, dimmer, slower far layer behind the near one — with
 // glowing, constantly re-rolling heads and smoothly fading trails.
 
-private class RainLayer(val scale: Float, val alpha: Float, val speedMul: Float, val glowHeads: Boolean) {
+internal class RainLayer(val scale: Float, val alpha: Float, val speedMul: Float, val glowHeads: Boolean) {
     var glyphs: List<TextLayoutResult> = emptyList()
     var cols = 0
     var rows = 0
@@ -1499,7 +1504,7 @@ private class RainLayer(val scale: Float, val alpha: Float, val speedMul: Float,
     var gaps = IntArray(0)
 }
 
-private class RainState {
+internal class RainState {
     val layers = arrayOf(RainLayer(0.72f, 0.42f, 0.6f, false), RainLayer(1f, 1f, 1f, true))
     var w = -1f
     var h = -1f
@@ -1563,7 +1568,7 @@ private fun DrawScope.drawDataRain(st: RainState, fx: Fx, textMeasurer: TextMeas
 // Slow northern-light curtains: three soft ribbons that ripple and drift, brighter at their lower
 // edge and fading upward, with a faint star dust behind them. (Replaced CRT SCANLINES.)
 
-private class CrtState
+internal class CrtState
 
 private fun DrawScope.drawCrtScanlines(@Suppress("UNUSED_PARAMETER") st: CrtState, fx: Fx) {
     val w = size.width
@@ -1608,7 +1613,7 @@ private fun DrawScope.drawCrtScanlines(@Suppress("UNUSED_PARAMETER") st: CrtStat
 // Retro-futurist perspective floor in true projection, a sliced wireframe sun sinking behind a
 // drifting mountain ridge, the mirrored ceiling grid fading into the dark above.
 
-private class HorizonState {
+internal class HorizonState {
     var w = -1f
     var h = -1f
     var s = -1f
@@ -1728,7 +1733,7 @@ private fun DrawScope.drawHorizonGrid(st: HorizonState, fx: Fx) {
 // A multi-channel oscilloscope with phosphor afterglow: an analog carrier, an AM-modulated channel
 // with HF noise riding on it, and a digital bus — over a proper graticule.
 
-private class WaveState {
+internal class WaveState {
     var w = -1f
     var h = -1f
     var s = -1f
@@ -1798,7 +1803,7 @@ private fun DrawScope.drawWaveform(st: WaveState, fx: Fx) {
 // Upward data packets in depth: near streaks are wider, faster and brighter with a glowing head;
 // far ones are thin and faint. Tails fade smoothly instead of ending in a hard cut.
 
-private class StreamState {
+internal class StreamState {
     var w = -1f
     var h = -1f
     var n = 0
@@ -1845,9 +1850,9 @@ private fun DrawScope.drawDataStream(st: StreamState, fx: Fx) {
 // A sparse field of blinking bits, with a diagonal wave brightening whatever it passes and whole
 // bytes occasionally lighting up together as eight bits in a row.
 
-private class BinaryCell(val x: Float, val y: Float, var bit: Int, val phase: Float, val durationMs: Float)
+internal class BinaryCell(val x: Float, val y: Float, var bit: Int, val phase: Float, val durationMs: Float)
 
-private class BinaryState {
+internal class BinaryState {
     var zero: TextLayoutResult? = null
     var one: TextLayoutResult? = null
     var cells: List<BinaryCell> = emptyList()
@@ -1934,7 +1939,7 @@ private fun DrawScope.drawBinaryNoise(st: BinaryState, fx: Fx, textMeasurer: Tex
 // of every orbit is dim and passes behind the core, satellites shrink and fade going around the
 // back and trail a short arc behind them.
 
-private class OrbitState {
+internal class OrbitState {
     var w = -1f
     var h = -1f
     var rad = FloatArray(0)
@@ -2054,7 +2059,7 @@ private fun DrawScope.drawOrbitalRings(st: OrbitState, fx: Fx) {
 // then a single small electric impulse jumping from one node to a neighbour, which lights up.
 // No HUD, no labels, no cascades.
 
-private class NeuroCalmState {
+internal class NeuroCalmState {
     var w = -1f
     var h = -1f
     var n = 0

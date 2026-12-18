@@ -149,6 +149,10 @@ data class LauncherSettings(
     /** Shows the fine-grained controls (per-edge margins, delays, milliseconds, …) in Settings. */
     val advancedSettings: Boolean = false,
     val hudShowDate: Boolean = false,
+    /** Own text in the HUD's center instead of ACTIVE / STANDBY; empty = the default. */
+    val hudCustomText: String = "",
+    /** Live wallpaper: a terminal line (OWN TEXT or LOCKED) on the lock screen. */
+    val lockScreenLine: Boolean = true,
     /** Folder tile names by slot index. A folder without one shows "FOLDER" + its first app. */
     val folderNames: Map<Int, String> = emptyMap(),
     /** Double-tap empty home screen to lock — opt-in, needs Launcher's accessibility service. */
@@ -251,6 +255,10 @@ class LauncherPrefs(private val context: Context) {
         val PHONE_BACKGROUND = booleanPreferencesKey("phone_background")
         val PHONE_DIM = intPreferencesKey("phone_dim")
         val PHONE_ACCENT = stringPreferencesKey("phone_accent")
+        val PHONE_QUICK_CALLS = stringSetPreferencesKey("phone_quick_calls")
+        val HUD_CUSTOM_TEXT = stringPreferencesKey("hud_custom_text")
+        val PHONE_HOLD_RING_DRAIN = booleanPreferencesKey("phone_hold_ring_drain")
+        val LOCK_SCREEN_LINE = booleanPreferencesKey("lock_screen_line")
         val CALL_USE_PHOTO = booleanPreferencesKey("call_use_photo")
         val CALL_DEFAULT_EFFECT = intPreferencesKey("call_default_effect")
         val CALL_EFFECTS = stringSetPreferencesKey("call_effects")
@@ -332,7 +340,9 @@ class LauncherPrefs(private val context: Context) {
                 startTab = (prefs[Keys.PHONE_START_TAB] ?: 0).coerceIn(0, 3),
                 showBackground = prefs[Keys.PHONE_BACKGROUND] ?: true,
                 dimPercent = (prefs[Keys.PHONE_DIM] ?: 55).coerceIn(0, 90),
-                accentColor = prefs[Keys.PHONE_ACCENT]?.takeIf { it.startsWith("#") }
+                accentColor = prefs[Keys.PHONE_ACCENT]?.takeIf { it.startsWith("#") },
+                quickCalls = (prefs[Keys.PHONE_QUICK_CALLS] ?: emptySet()).mapNotNull { e -> e.split("|", limit = 2).takeIf { it.size == 2 }?.let { (d, n) -> d.toIntOrNull()?.takeIf { it in 1..9 }?.let { it to n } } }.toMap(),
+                holdRingDrain = prefs[Keys.PHONE_HOLD_RING_DRAIN] ?: false
             ),
             animationFps = (prefs[Keys.ANIMATION_FPS] ?: 60).let { if (it in FRAME_RATES) it else 60 },
             revealAnimation = (prefs[Keys.REVEAL_ANIMATION] ?: 0).let {
@@ -414,6 +424,8 @@ class LauncherPrefs(private val context: Context) {
             layoutLocked = prefs[Keys.LAYOUT_LOCKED] ?: false,
             advancedSettings = prefs[Keys.ADVANCED_SETTINGS] ?: false,
             hudShowDate = prefs[Keys.HUD_SHOW_DATE] ?: false,
+            hudCustomText = prefs[Keys.HUD_CUSTOM_TEXT].orEmpty(),
+            lockScreenLine = prefs[Keys.LOCK_SCREEN_LINE] ?: true,
             doubleTapLock = prefs[Keys.DOUBLE_TAP_LOCK] ?: false,
             notificationDots = prefs[Keys.NOTIFICATION_DOTS] ?: false,
             tileEffects = (prefs[Keys.TILE_EFFECTS] ?: emptySet())
@@ -542,7 +554,15 @@ class LauncherPrefs(private val context: Context) {
             it[Keys.PHONE_BACKGROUND] = c.showBackground
             it[Keys.PHONE_DIM] = c.dimPercent
             if (c.accentColor != null) it[Keys.PHONE_ACCENT] = c.accentColor else it.remove(Keys.PHONE_ACCENT)
+            it[Keys.PHONE_HOLD_RING_DRAIN] = c.holdRingDrain
+            it[Keys.PHONE_QUICK_CALLS] = c.quickCalls.map { (d, n) -> "$d|$n" }.toSet()
         }
+    }
+
+    suspend fun setLockScreenLine(on: Boolean) { context.dataStore.edit { it[Keys.LOCK_SCREEN_LINE] = on } }
+
+    suspend fun setHudCustomText(text: String) {
+        context.dataStore.edit { if (text.isBlank()) it.remove(Keys.HUD_CUSTOM_TEXT) else it[Keys.HUD_CUSTOM_TEXT] = text.take(24) }
     }
 
     suspend fun setAnimationFps(fps: Int) {
@@ -788,13 +808,18 @@ class LauncherPrefs(private val context: Context) {
     suspend fun swapSlots(from: Int, to: Int) {
         if (from == to) return
         context.dataStore.edit { prefs ->
-            val current = prefs[Keys.SLOT_APPS] ?: emptySet()
-            prefs[Keys.SLOT_APPS] = current.mapTo(LinkedHashSet()) { entry ->
-                val i = entry.indexOf('|')
-                when (if (i < 0) null else entry.substring(0, i).toIntOrNull()) {
-                    from -> "$to${entry.substring(i)}"
-                    to -> "$from${entry.substring(i)}"
-                    else -> entry
+            // Everything stored per slot moves with the tile: its apps, folder name and own SIZE.
+            // (Before, only the apps moved — a resized tile or a folder name stayed behind on the
+            // old spot and seemed to jump to another tile.)
+            for (key in listOf(Keys.SLOT_APPS, Keys.FOLDER_NAMES, Keys.TILE_SIZE_OVERRIDES, Keys.FREEFORM_POSITIONS)) {
+                val current = prefs[key] ?: continue
+                prefs[key] = current.mapTo(LinkedHashSet()) { entry ->
+                    val i = entry.indexOf('|')
+                    when (if (i < 0) null else entry.substring(0, i).toIntOrNull()) {
+                        from -> "$to${entry.substring(i)}"
+                        to -> "$from${entry.substring(i)}"
+                        else -> entry
+                    }
                 }
             }
         }
@@ -815,6 +840,12 @@ class LauncherPrefs(private val context: Context) {
                 .toMutableSet()
             packageNames.forEach { pkg -> current += "$slotIndex|$pkg" }
             prefs[Keys.SLOT_APPS] = current
+            // An emptied slot forgets its folder name and own size — the next app placed there
+            // starts clean instead of inheriting them.
+            if (packageNames.isEmpty()) {
+                prefs[Keys.FOLDER_NAMES]?.let { set -> prefs[Keys.FOLDER_NAMES] = set.filterNot { it.startsWith("$slotIndex|") }.toSet() }
+                prefs[Keys.TILE_SIZE_OVERRIDES]?.let { set -> prefs[Keys.TILE_SIZE_OVERRIDES] = set.filterNot { it.startsWith("$slotIndex|") }.toSet() }
+            }
         }
     }
 

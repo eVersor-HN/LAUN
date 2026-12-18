@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <uses-feature android:name="android.software.live_wallpaper" android:required="false" />
     <!-- OWN CALL SCREEN (Launcher as default phone app): incoming-call notification. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -88,6 +89,17 @@
         </activity>
 
         <!-- Opt-in: DOUBLE TAP TO LOCK. Enabled by the user in Accessibility settings. -->
+        <service
+            android:name=".ui.LauncherLiveWallpaper"
+            android:exported="true"
+            android:label="@string/live_wallpaper_label"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/launcher_wallpaper" />
+        </service>
+
         <service
             android:name=".data.LockScreenService"
             android:exported="false"

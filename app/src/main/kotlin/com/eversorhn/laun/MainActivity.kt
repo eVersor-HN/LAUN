@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -139,6 +140,14 @@ class MainActivity : ComponentActivity() {
     override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
         if (debugSandbox) return
         super.startActivityForResult(intent, requestCode, options)
+    }
+
+    /** Android drops the hidden-bars state on its own after other windows had focus — a permission
+     *  or role dialog, the file picker, the keyboard, another app. The setting is applied again
+     *  every time this window gets focus back, so the bars never stay visible against it. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::prefs.isInitialized) lifecycleScope.launch { applyImmersiveMode(prefs.settings.first().immersiveEnabled) }
     }
 
     /** Hides/shows the Android system status + navigation bars — separate from LAUNCHER's own HUD. */

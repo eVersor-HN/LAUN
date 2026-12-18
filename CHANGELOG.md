@@ -6,8 +6,27 @@ Built forward. Tracked clearly. Newest first.
 
 ## Unreleased
 
+FIXED
+
+- Android's status bar came back after some actions (permission or role dialogs, file picker,
+  keyboard, other apps) — fullscreen is now restored whenever Launcher gets focus back.
+- Moving a tile now moves its own SIZE, folder name and freeform spot with it — they used to stay
+  behind on the old place and appear on another tile.
+- FREEFORM: placing one tile pins all others where they are, so they no longer slide around when
+  SIZE, COUNT, SPACING or a margin changes; a resized tile no longer jumps after being dropped.
+- An emptied tile forgets its folder name and size instead of passing them on to the next app.
+- HOME closes the phone screen like every other panel.
+- Quick-dialed and dialed calls keep the phone screen up until the call screen appears (no flash
+  of the home screen in between).
+
 NEW
 
+- Quick calls: hold a digit 1–9 on the keypad for 2 seconds to call — a ring around the key fills up
+  (or drains, your choice) and counts the seconds. Keys call your favorites in order, or whoever
+  you give the key (long-press a contact → QUICK CALL KEY); holding an empty key asks for a contact.
+- OWN TEXT in the status bar: type anything to show instead of STANDBY / ACTIVE; it types itself out.
+- LOCK SCREEN (STYLE): show Launcher's animated background on Android's lock screen too (as a live
+  wallpaper that follows every background setting), with an optional terminal line.
 - Own call screen (PHONE → USE OWN CALL SCREEN, makes Launcher the phone app): calls in the
   launcher style over its background — contact photo or one of 20 effects (a default, plus one per
   contact: long-press it in CONTACTS), status with timer / hold / end reason, MUTE, SPEAKER, KEYPAD

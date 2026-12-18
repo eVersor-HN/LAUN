@@ -882,7 +882,17 @@ fun HexGrid(
                                             candidateTopLeft.x.coerceIn(0f, max(0f, boxWDp - hexWDp)),
                                             candidateTopLeft.y.coerceIn(0f, max(0f, boxHDp - hexHDp))
                                         ) else resolveFreePosition(candidateTopLeft, hexWDp, hexHDp, boxWDp, boxHDp, others)
-                                        onFreeformPositionChange(from, resolved)
+                                        // Stored as the top-left of the tile at its BASE size (that's how it's
+                                        // read back) — a resized tile used to jump by half its extra size on drop.
+                                        val scale = (tileSizeOverrides[from] ?: 100).coerceIn(50, 200) / 100f
+                                        onFreeformPositionChange(from, Offset(resolved.x + (hexWDp - hexWDp / scale) / 2, resolved.y + (hexHDp - hexHDp / scale) / 2))
+                                        // Pin every tile that still sits on its grid cell where it is now — otherwise
+                                        // it keeps following the grid and slides around (under the placed tiles)
+                                        // whenever SIZE, COUNT, SPACING or a margin changes.
+                                        tiles.filter { it.index != from && it.apps.isNotEmpty() && freeformPositions[it.index] == null }.forEach { t ->
+                                            val ts = (tileSizeOverrides[t.index] ?: 100).coerceIn(50, 200) / 100f
+                                            onFreeformPositionChange(t.index, Offset(t.centerXDp - t.widthDp.value / ts / 2, t.centerYDp - t.heightDp.value / ts / 2))
+                                        }
                                     }
                                 } else {
                                     val to = dragTargetSlot

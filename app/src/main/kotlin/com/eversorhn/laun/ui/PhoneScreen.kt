@@ -48,6 +48,13 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,6 +119,8 @@ fun PhoneScreen(
     var recents by remember { mutableStateOf<List<RecentCall>>(emptyList()) }
     var permsAsked by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
+    /** Held an unassigned digit: the next contact tapped in CONTACTS becomes its quick call. */
+    var assignKey by remember { mutableStateOf<Int?>(null) }
 
     fun granted(p: String) = ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { reload++ }
@@ -125,13 +134,23 @@ fun PhoneScreen(
         recents = if (granted(Manifest.permission.READ_CALL_LOG)) loadRecents(context) else emptyList()
     }
 
+    val favorites = remember(contacts) { contacts.filter { it.starred }.distinctBy { it.name } }
+    /** Who a held digit calls: its own assignment, else the n-th favorite. */
+    fun quickTarget(d: Int): PhoneContact? = config.quickCalls[d]?.let { n -> contacts.firstOrNull { sameNumber(it.number, n) } ?: PhoneContact(n, n, false) }
+        ?: favorites.getOrNull(d - 1)
+    fun assign(d: Int, c: PhoneContact?) {
+        val rest = config.quickCalls.filterValues { c == null || !sameNumber(it, c.number) } - d
+        onConfigChange(config.copy(quickCalls = if (c != null) rest + (d to c.number) else rest))
+    }
+
     fun call(n: String) {
         val clean = n.filter { it.isDigit() || it == '+' || it == '*' || it == '#' }
         if (clean.isEmpty()) return
         val uri = Uri.fromParts("tel", clean, null)
         val intent = if (granted(Manifest.permission.CALL_PHONE)) Intent(Intent.ACTION_CALL, uri) else Intent(Intent.ACTION_DIAL, uri)
         runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        onDismiss()
+        // Stays up until the call screen has taken over — no flash of the home screen in between.
+        scope.launch { kotlinx.coroutines.delay(1500); onDismiss() }
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -170,7 +189,12 @@ fun PhoneScreen(
                     onNumber = { number = it },
                     onCall = { call(number) },
                     onPickSuggestion = { call(it.number) },
-                    config = config
+                    config = config,
+                    quickName = { d -> quickTarget(d)?.name },
+                    onQuickCall = { d ->
+                        val t = quickTarget(d)
+                        if (t != null) call(t.number) else { assignKey = d; scope.launch { pager.animateScrollToPage(3) } }
+                    }
                 )
                 1 -> {
                     val favs = contacts.filter { it.starred }.distinctBy { it.name }
@@ -208,10 +232,19 @@ fun PhoneScreen(
                             .distinctBy { it.name + it.number }
                     }
                     if (contacts.isEmpty()) Hint("ALLOW CONTACTS TO SEE THEM HERE")
+                    assignKey?.let { d ->
+                        Text(
+                            "TAP A CONTACT FOR QUICK CALL $d  ·  CANCEL", color = accent, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp,
+                            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clickable { assignKey = null }.padding(vertical = 10.dp)
+                        )
+                    }
                     LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterVertically)) {
                         items(shown) { c ->
                             // Long-press: this contact's own call screen effect.
-                            Row(modifier = Modifier.fillMaxWidth().combinedClickable(onClick = { call(c.number) }, onLongClick = { effectFor = c }).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(modifier = Modifier.fillMaxWidth().combinedClickable(onClick = {
+                                val d = assignKey
+                                if (d != null) { assign(d, c); assignKey = null; scope.launch { pager.animateScrollToPage(0) } } else call(c.number)
+                            }, onLongClick = { effectFor = c }).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(c.name, color = LaunColors.fg, fontFamily = HeadFontFamily, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(c.number, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp)
                             }
@@ -239,6 +272,11 @@ fun PhoneScreen(
                 CallEffect(current ?: callDefaultEffect, accent, Modifier.size(150.dp))
                 ChoiceGrid(label = "CALL EFFECT", options = CALL_EFFECTS, selected = current ?: -1, onSelect = { onCallEffect(key, it) }, columns = 4)
                 LinkRow(text = if (current == null) "✓ USE DEFAULT EFFECT" else "USE DEFAULT EFFECT", onClick = { onCallEffect(key, null) }, topPadding = 6.dp)
+                val ownKey = config.quickCalls.entries.firstOrNull { sameNumber(it.value, c.number) }?.key ?: 0
+                ChoiceGrid(
+                    label = "QUICK CALL KEY (HOLD 2 S ON THE KEYPAD)", options = listOf("NONE") + (1..9).map { it.toString() }, selected = ownKey,
+                    onSelect = { if (it == 0) { if (ownKey != 0) assign(ownKey, null) } else assign(it, c) }, columns = 5
+                )
                 LinkRow(text = "DONE", onClick = { effectFor = null }, topPadding = 6.dp)
             }
         }
@@ -288,8 +326,15 @@ data class PhoneConfig(
     /** How much it is darkened for readability, percent. */
     val dimPercent: Int = 55,
     /** Phone screen accent (#RRGGBB); null = the phone tile's color. */
-    val accentColor: String? = null
+    val accentColor: String? = null,
+    /** Quick calls: hold a digit key 2 s to call — digit → number. Keys without one fall back to the
+     *  favorites in order (1 = first favorite …). */
+    val quickCalls: Map<Int, String> = emptyMap(),
+    /** Quick-call ring while holding: false = it fills up, true = it drains away. */
+    val holdRingDrain: Boolean = false
 )
+
+const val QUICK_CALL_HOLD_MS = 2000L
 
 val PHONE_KEY_EFFECTS = listOf("NONE", "GLOW", "RIPPLE", "PULSE", "SPARKS", "FLASH")
 val PHONE_KEY_SOUNDS = listOf(
@@ -308,8 +353,12 @@ private fun KeypadTab(
     onNumber: (String) -> Unit,
     onCall: () -> Unit,
     onPickSuggestion: (PhoneContact) -> Unit,
-    config: PhoneConfig
+    config: PhoneConfig,
+    quickName: (Int) -> String?,
+    onQuickCall: (Int) -> Unit
 ) {
+    /** The digit being held right now (quick call), or null. */
+    var holding by remember { mutableStateOf<Int?>(null) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val tones = remember { KeyTones() }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { tones.release() } }
@@ -320,8 +369,16 @@ private fun KeypadTab(
     Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
         // Matching contacts while typing.
-        Column(modifier = Modifier.fillMaxWidth().height(64.dp)) {
-            suggestions.take(2).forEach { c ->
+        Column(modifier = Modifier.fillMaxWidth().height(64.dp), verticalArrangement = Arrangement.Center) {
+            val h = holding
+            if (h != null) {
+                val who = quickName(h)
+                Text(
+                    if (who != null) "QUICK CALL $h  →  ${who.uppercase()}" else "QUICK CALL $h  →  EMPTY · KEEP HOLDING TO SET",
+                    color = accent, fontFamily = MonoFontFamily, fontSize = 11.sp, letterSpacing = 1.5.sp, textAlign = TextAlign.Center,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth()
+                )
+            } else suggestions.take(2).forEach { c ->
                 Row(modifier = Modifier.fillMaxWidth().clickable { onPickSuggestion(c) }.padding(vertical = 5.dp)) {
                     Text(c.name, color = accent, fontFamily = HeadFontFamily, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(c.number, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp)
@@ -368,7 +425,14 @@ private fun KeypadTab(
                             accent = accent,
                             effect = config.keyEffect,
                             onClick = { press(ch); onNumber(number + ch) },
-                            onLongClick = if (ch == '0') ({ press('+'); onNumber(number + "+") }) else null
+                            onLongClick = if (ch == '0') ({ press('+'); onNumber(number + "+") }) else null,
+                            marked = ch.isDigit() && ch != '0' && quickName(ch - '0') != null,
+                            ringDrain = config.holdRingDrain,
+                            onHolding = if (ch.isDigit() && ch != '0') ({ on -> holding = if (on) ch - '0' else null }) else null,
+                            onHold = if (ch.isDigit() && ch != '0') ({
+                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                onQuickCall(ch - '0')
+                            }) else null
                         )
                     }
                 }
@@ -389,7 +453,23 @@ private fun KeypadTab(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HexKey(modifier: Modifier, label: String, sub: String, accent: Color, effect: Int, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+private fun HexKey(
+    modifier: Modifier, label: String, sub: String, accent: Color, effect: Int, onClick: () -> Unit, onLongClick: (() -> Unit)?,
+    /** Has a quick call: a small dot at the top. */
+    marked: Boolean = false,
+    ringDrain: Boolean = false,
+    onHolding: ((Boolean) -> Unit)? = null,
+    /** Fires after [QUICK_CALL_HOLD_MS] held — a ring around the key counts the time. */
+    onHold: (() -> Unit)? = null
+) {
+    // 0..1 while a quick-call hold runs, -1 when not holding.
+    val hold = remember { androidx.compose.runtime.mutableFloatStateOf(-1f) }
+    var holdStart by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    LaunchedEffect(holdStart) {
+        if (holdStart == 0L) { hold.floatValue = -1f; return@LaunchedEffect }
+        val start = androidx.compose.runtime.withFrameMillis { it }
+        while (true) androidx.compose.runtime.withFrameMillis { now -> hold.floatValue = ((now - start) / QUICK_CALL_HOLD_MS.toFloat()).coerceAtMost(1f) }
+    }
     // Press effect, ramped off the frame clock (works with system animations switched off).
     val t = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
     var pressCount by remember { mutableStateOf(0) }
@@ -426,10 +506,58 @@ private fun HexKey(modifier: Modifier, label: String, sub: String, accent: Color
                     5 -> if (path != null) drawPath(path, accent.copy(alpha = a * 0.55f))
                 }
             }
+            .drawWithContent {
+                drawContent()
+                if (marked) drawCircle(accent, radius = 2.2f * density, center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.16f))
+                val h = hold.floatValue
+                // Hidden for the first moment, so ordinary taps never flash a ring.
+                if (h < 0.08f) return@drawWithContent
+                val outline = HexShape.createOutline(size, layoutDirection, this)
+                val path = (outline as? androidx.compose.ui.graphics.Outline.Generic)?.path ?: return@drawWithContent
+                val fade = ((h - 0.08f) / 0.1f).coerceIn(0f, 1f)
+                scale(1.07f) {
+                    // Track ring, then the progress ring along it — like a sports watch.
+                    drawPath(path, accent.copy(alpha = 0.18f * fade), style = androidx.compose.ui.graphics.drawscope.Stroke(3f * density))
+                    val pm = androidx.compose.ui.graphics.PathMeasure().apply { setPath(path, false) }
+                    val seg = androidx.compose.ui.graphics.Path()
+                    val frac = if (ringDrain) 1f - h else h
+                    pm.getSegment(0f, pm.length * frac, seg, true)
+                    drawPath(seg, accent.copy(alpha = fade), style = androidx.compose.ui.graphics.drawscope.Stroke(4f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                    for (k in 1..3) drawPath(seg, accent.copy(alpha = 0.12f * fade / k), style = androidx.compose.ui.graphics.drawscope.Stroke((4f + k * 5f) * density))
+                }
+                // Seconds left (or elapsed) in the middle of the key, over the digit.
+                val secs = if (ringDrain) (QUICK_CALL_HOLD_MS / 1000f) * (1f - h) else (QUICK_CALL_HOLD_MS / 1000f) * h
+                // The counter replaces the digit while the hold runs.
+                drawPath(path, LaunColors.bg2.copy(alpha = fade))
+                drawPath(path, accent.copy(alpha = 0.10f * fade))
+                drawContext.canvas.nativeCanvas.drawText(
+                    String.format(Locale.US, "%.1f", secs), size.width / 2f, size.height / 2f + 8f * density,
+                    android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = accent.copy(alpha = fade).toArgb(); textSize = 22f * density; textAlign = android.graphics.Paint.Align.CENTER
+                        typeface = android.graphics.Typeface.MONOSPACE
+                    }
+                )
+            }
             .clip(HexShape)
             .background(LaunColors.bg2)
             .border(1.dp, LaunColors.border, HexShape)
-            .combinedClickable(onClick = { pressCount++; onClick() }, onLongClick = onLongClick?.let { { pressCount++; it() } }),
+            .then(
+                if (onHold == null) Modifier.combinedClickable(onClick = { pressCount++; onClick() }, onLongClick = onLongClick?.let { { pressCount++; it() } })
+                else Modifier.pointerInput(onHold) {
+                    // Tap = digit; held QUICK_CALL_HOLD_MS = quick call; dragged away (tab swipe) = nothing.
+                    awaitEachGesture {
+                        awaitFirstDown()
+                        holdStart = System.nanoTime(); onHolding?.invoke(true)
+                        var outcome = 0 // 0 = held long enough, 1 = released, 2 = cancelled
+                        withTimeoutOrNull(QUICK_CALL_HOLD_MS) { outcome = if (waitForUpOrCancellation() != null) 1 else 2 }
+                        holdStart = 0L; onHolding?.invoke(false)
+                        when (outcome) {
+                            0 -> { pressCount++; onHold(); waitForUpOrCancellation() }
+                            1 -> { pressCount++; onClick() }
+                        }
+                    }
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         // The digit sits exactly in the key's center; letters hang below it without pushing it up.
