@@ -213,15 +213,12 @@ private fun DrawScope.flashRing(fx: Fx, n: NetNode, t: Float) {
 
 private fun flashOf(n: NetNode, t: Float, decay: Float = 900f) = n.flashE * exp(-(t - n.flashT) / decay)
 
+/** Highlight around an active node: a soft round halo ring (it used to be square corner brackets). */
+@Suppress("UNUSED_PARAMETER")
 private fun DrawScope.brackets(fx: Fx, x: Float, y: Float, r: Float, arm: Float, alpha: Float) {
     if (alpha < 0.01f) return
-    val col = fx.c(alpha)
-    for (sx in intArrayOf(-1, 1)) for (sy in intArrayOf(-1, 1)) {
-        val cx = x + sx * r
-        val cy = y + sy * r
-        drawLine(col, Offset(cx, cy), Offset(cx - sx * arm, cy), strokeWidth = fx.u)
-        drawLine(col, Offset(cx, cy), Offset(cx, cy - sy * arm), strokeWidth = fx.u)
-    }
+    drawCircle(fx.c(alpha * 0.25f), r * 1.15f, Offset(x, y), style = Stroke(3f * fx.u))
+    drawCircle(fx.c(alpha * 0.8f), r, Offset(x, y), style = Stroke(fx.u))
 }
 
 private fun DrawScope.node(fx: Fx, n: NetNode, f: Float, u: Float = fx.u, alphaMul: Float = 1f) {
@@ -521,11 +518,12 @@ private fun DrawScope.drawRouter(st: RouterState, fx: Fx, tm: TextMeasurer) {
             brackets(fx, n.x, n.y, 9f * fx.u, 3f * fx.u, 0.8f * f)
         }
         val s = (if (n.core) 3.4f else 2.4f) * fx.u
-        drawRect(fx.c(if (n.core) 0.85f else 0.5f), Offset(n.x - s, n.y - s), Size(2 * s, 2 * s))
+        drawCircle(fx.c(if (n.core) 0.85f else 0.5f), s * 0.9f, Offset(n.x, n.y))
         if (n.core) {
-            rotate(45f + t * 0.0003f / DEG, pivot = Offset(n.x, n.y)) {
-                drawRect(fx.c(0.45f), Offset(n.x - 7f * fx.u, n.y - 7f * fx.u), Size(14f * fx.u, 14f * fx.u), style = Stroke(fx.u))
-            }
+            // A slow orbit dot around core nodes instead of a rotating square.
+            drawCircle(fx.c(0.3f), 7f * fx.u, Offset(n.x, n.y), style = Stroke(fx.u))
+            val a = t * 0.0012f
+            drawCircle(fx.c(0.8f), 1.6f * fx.u, Offset(n.x + kotlin.math.cos(a) * 7f * fx.u, n.y + kotlin.math.sin(a) * 7f * fx.u))
             label(tm, fx, n.label, n.x + 11f * fx.u, n.y - 6f * fx.u, 0.45f + 0.5f * f)
         }
     }
@@ -988,9 +986,7 @@ private fun DrawScope.drawIce(st: IceState, fx: Fx, tm: TextMeasurer) {
         prev = p
     }
     glow(fx, ix, iy, 16f * fx.u, 0.7f)
-    rotate(45f + t * 0.002f / DEG, pivot = Offset(ix, iy)) {
-        drawRect(fx.c(1f), Offset(ix - 4f * fx.u, iy - 4f * fx.u), Size(8f * fx.u, 8f * fx.u), style = Stroke(1.2f * fx.u))
-    }
+    drawCircle(fx.c(1f), 4.5f * fx.u, Offset(ix, iy), style = Stroke(1.2f * fx.u))
 }
 
 // ============================================================ PARALLAX DEPTH ============================================================

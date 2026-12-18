@@ -8,6 +8,13 @@ Built forward. Tracked clearly. Newest first.
 
 FIXED
 
+- Fast dialing: digits got lost (the number kept collapsing to the last digit) and key tones crackled.
+  Keys now always add to the current number, and tones are mixed into one continuous audio stream
+  with soft edges instead of cutting each other off — tested with 70 random taps at mixed speeds
+  on the device (70/70 digits, no audio dropouts) plus automated tone tests.
+- Quick-call ring and counter only appear after holding a key for half a second; a tap shows nothing
+  but its digit.
+- NEURO backgrounds: round halos instead of square brackets and squares around nodes.
 - Android's status bar came back after some actions (permission or role dialogs, file picker,
   keyboard, other apps) — fullscreen is now restored whenever Launcher gets focus back.
 - Moving a tile now moves its own SIZE, folder name and freeform spot with it — they used to stay
@@ -21,6 +28,12 @@ FIXED
 
 NEW
 
+- 12 new tile effects: CIRCUIT, DATASTREAM, CORP SEAL, ICE WALL, SONAR, ARC, HOLO, COUNTDOWN,
+  SYNAPSE, OVERCLOCK, FIREWALL, REBOOT (20 in total).
+- CYBER backgrounds: MEGACITY, NEON RAIN, HOLO GLOBE, CYBER EYE.
+- 4 more keypad layouts, packed tight: TIGHT (hairline gaps, biggest keys), HIVE (interlocking,
+  biggest keys), RIGHT THUMB and LEFT THUMB (leaning along the thumb's arc, on its side).
+- STATUS BAR COLOR: the whole status bar in any of 20 colors.
 - Settings: SEARCH (type a word, tap the hit, its section opens), PEEK (hold to see the home screen
   through the panel), UNDO LAST CHANGE (for 5 seconds after a change), and an opened section scrolls
   itself to the top.

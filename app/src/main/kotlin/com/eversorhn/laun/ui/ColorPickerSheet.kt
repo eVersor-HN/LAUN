@@ -1,5 +1,7 @@
 package com.eversorhn.laun.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -233,9 +235,11 @@ internal fun TileEffectDialog(
         Column(
             modifier = Modifier
                 .width(260.dp)
+                .then(Modifier.heightIn(max = 460.dp)) // 20 effects: the list scrolls
                 .background(Color(0xF20D0D0D))
                 .border(1.dp, LaunColors.border)
                 .padding(14.dp)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("TILE EFFECT", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 9.5.sp, letterSpacing = 1.sp)

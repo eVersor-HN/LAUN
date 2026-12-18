@@ -187,6 +187,7 @@ fun PhoneScreen(
                     accent = accent,
                     suggestions = remember(number, contacts) { matchByNumber(contacts, number) },
                     onNumber = { number = it },
+                    onAppend = { number += it },
                     onCall = { call(number) },
                     onPickSuggestion = { call(it.number) },
                     config = config,
@@ -335,13 +336,15 @@ data class PhoneConfig(
 )
 
 const val QUICK_CALL_HOLD_MS = 2000L
+/** Held this long before the quick-call ring shows — taps stay clean. */
+const val QUICK_CALL_SHOW_MS = 450L
 
 val PHONE_KEY_EFFECTS = listOf("NONE", "GLOW", "RIPPLE", "PULSE", "SPARKS", "FLASH")
 val PHONE_KEY_SOUNDS = listOf(
     "OFF", "DTMF", "BLIP", "GLITCH", "LASER", "SONAR", "CLICK", "KEYBOARD", "BUBBLE", "ZAP", "COIN", "DROP",
     "BELL", "PLUCK", "BASS", "NEON HUM", "DATA", "CHIME", "VOID", "MEOW", "WOOF"
 )
-val PHONE_LAYOUTS = listOf("SYMMETRIC", "HONEYCOMB")
+val PHONE_LAYOUTS = listOf("SYMMETRIC", "HONEYCOMB", "TIGHT", "HIVE", "RIGHT THUMB", "LEFT THUMB")
 val PHONE_START_TABS = PHONE_TABS
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -351,6 +354,8 @@ private fun KeypadTab(
     accent: Color,
     suggestions: List<PhoneContact>,
     onNumber: (String) -> Unit,
+    /** Adds one character to the LATEST number (two taps within one frame both count). */
+    onAppend: (Char) -> Unit,
     onCall: () -> Unit,
     onPickSuggestion: (PhoneContact) -> Unit,
     config: PhoneConfig,
@@ -402,30 +407,42 @@ private fun KeypadTab(
             }
         }
         Spacer(Modifier.height(8.dp))
-        androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        // The thumb layouts sit on their hand's side of the screen.
+        val keypadAlign = when (config.layout) { 4 -> Alignment.CenterEnd; 5 -> Alignment.CenterStart; else -> Alignment.Center }
+        androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = keypadAlign) {
             // Never wider than the screen: the key shrinks if the chosen size wouldn't fit.
-            val honey = config.layout == 1
-            val maxKey = maxWidth / (if (honey) 3.5f else 3.15f)
-            val keyW: Dp = minOf(config.keySizeDp.dp, maxKey)
+            // Row shifts in key widths. Interlocking layouts (any shift) nest their rows into each
+            // other — rows only 3/4 of a key apart, no gaps — the tight, space-saving ones.
+            val shifts = when (config.layout) {
+                1 -> listOf(0f, 0.5f, 0f, 0.5f)        // HONEYCOMB
+                3 -> listOf(0.5f, 0f, 0.5f, 0f)        // HIVE: honeycomb, keys as big as the width allows
+                4 -> listOf(1.5f, 1f, 0.5f, 0f)        // RIGHT THUMB: leans up-right along the thumb's arc
+                5 -> listOf(0f, 0.5f, 1f, 1.5f)        // LEFT THUMB: the mirror image
+                else -> listOf(0f, 0f, 0f, 0f)         // SYMMETRIC (small gaps) / TIGHT (hairline gaps)
+            }
+            val interlock = shifts.any { it > 0f }
+            val tight = config.layout == 2
+            val span = 3f + shifts.max() + (if (tight) 0.02f else if (!interlock) 0.12f else 0f)
+            val maxKey = maxWidth / (span + 0.03f)
+            // TIGHT and HIVE use the biggest keys that fit; the others follow KEY SIZE.
+            val keyW: Dp = if (tight || config.layout == 3) maxKey else minOf(config.keySizeDp.dp, maxKey)
             val keyH: Dp = keyW * 1.1547f
             val rows = listOf("123", "456", "789", "*0#")
-            // SYMMETRIC: three centered columns, rows stacked with a small gap (keys never overlap).
-            // HONEYCOMB: interlocking rows, every other one shifted half a key.
-            val gapX = if (honey) 0.dp else keyW * 0.06f
-            val stepY = if (honey) keyH * 0.75f else keyH + keyW * 0.05f
-            val boxW = if (honey) keyW * 3.5f else keyW * 3 + gapX * 2
+            val gapX = when { interlock -> 0.dp; tight -> keyW * 0.01f; else -> keyW * 0.06f }
+            val stepY = when { interlock -> keyH * 0.75f; tight -> keyH + keyW * 0.01f; else -> keyH + keyW * 0.05f }
+            val boxW = keyW * (3f + shifts.max()) + gapX * 2
             Box(modifier = Modifier.width(boxW).height(stepY * 3 + keyH)) {
                 rows.forEachIndexed { r, keys ->
                     keys.forEachIndexed { c, ch ->
-                        val x = (keyW + gapX) * c + if (honey && r % 2 == 1) keyW / 2 else 0.dp
+                        val x = (keyW + gapX) * c + keyW * shifts[r]
                         HexKey(
                             modifier = Modifier.offset(x, stepY * r).size(keyW, keyH),
                             label = ch.toString(),
                             sub = if (config.showLetters) KEY_LETTERS[ch].orEmpty() else "",
                             accent = accent,
                             effect = config.keyEffect,
-                            onClick = { press(ch); onNumber(number + ch) },
-                            onLongClick = if (ch == '0') ({ press('+'); onNumber(number + "+") }) else null,
+                            onClick = { press(ch); onAppend(ch) },
+                            onLongClick = if (ch == '0') ({ press('+'); onAppend('+') }) else null,
                             marked = ch.isDigit() && ch != '0' && quickName(ch - '0') != null,
                             ringDrain = config.holdRingDrain,
                             onHolding = if (ch.isDigit() && ch != '0') ({ on -> holding = if (on) ch - '0' else null }) else null,
@@ -462,13 +479,19 @@ private fun HexKey(
     /** Fires after [QUICK_CALL_HOLD_MS] held — a ring around the key counts the time. */
     onHold: (() -> Unit)? = null
 ) {
+    // The gesture below lives as long as the key: it must always call the CURRENT callbacks — the
+    // ones from its first composition still held the number as it was then, so fast typing kept
+    // overwriting the number with a single digit.
+    val currentOnClick = androidx.compose.runtime.rememberUpdatedState(onClick)
+    val currentOnHold = androidx.compose.runtime.rememberUpdatedState(onHold)
+    val currentOnHolding = androidx.compose.runtime.rememberUpdatedState(onHolding)
     // 0..1 while a quick-call hold runs, -1 when not holding.
     val hold = remember { androidx.compose.runtime.mutableFloatStateOf(-1f) }
     var holdStart by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     LaunchedEffect(holdStart) {
         if (holdStart == 0L) { hold.floatValue = -1f; return@LaunchedEffect }
         val start = androidx.compose.runtime.withFrameMillis { it }
-        while (true) androidx.compose.runtime.withFrameMillis { now -> hold.floatValue = ((now - start) / QUICK_CALL_HOLD_MS.toFloat()).coerceAtMost(1f) }
+        while (true) androidx.compose.runtime.withFrameMillis { now -> hold.floatValue = ((now - start + QUICK_CALL_SHOW_MS) / QUICK_CALL_HOLD_MS.toFloat()).coerceAtMost(1f) }
     }
     // Press effect, ramped off the frame clock (works with system animations switched off).
     val t = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
@@ -511,10 +534,10 @@ private fun HexKey(
                 if (marked) drawCircle(accent, radius = 2.2f * density, center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.16f))
                 val h = hold.floatValue
                 // Hidden for the first moment, so ordinary taps never flash a ring.
-                if (h < 0.08f) return@drawWithContent
+                if (h < 0f) return@drawWithContent
                 val outline = HexShape.createOutline(size, layoutDirection, this)
                 val path = (outline as? androidx.compose.ui.graphics.Outline.Generic)?.path ?: return@drawWithContent
-                val fade = ((h - 0.08f) / 0.1f).coerceIn(0f, 1f)
+                val fade = ((h - QUICK_CALL_SHOW_MS / QUICK_CALL_HOLD_MS.toFloat()) / 0.06f).coerceIn(0f, 1f)
                 scale(1.07f) {
                     // Track ring, then the progress ring along it — like a sports watch.
                     drawPath(path, accent.copy(alpha = 0.18f * fade), style = androidx.compose.ui.graphics.drawscope.Stroke(3f * density))
@@ -543,17 +566,22 @@ private fun HexKey(
             .border(1.dp, LaunColors.border, HexShape)
             .then(
                 if (onHold == null) Modifier.combinedClickable(onClick = { pressCount++; onClick() }, onLongClick = onLongClick?.let { { pressCount++; it() } })
-                else Modifier.pointerInput(onHold) {
+                else Modifier.pointerInput(Unit) {
                     // Tap = digit; held QUICK_CALL_HOLD_MS = quick call; dragged away (tab swipe) = nothing.
                     awaitEachGesture {
                         awaitFirstDown()
-                        holdStart = System.nanoTime(); onHolding?.invoke(true)
                         var outcome = 0 // 0 = held long enough, 1 = released, 2 = cancelled
-                        withTimeoutOrNull(QUICK_CALL_HOLD_MS) { outcome = if (waitForUpOrCancellation() != null) 1 else 2 }
-                        holdStart = 0L; onHolding?.invoke(false)
+                        // A normal tap shows nothing but its digit: ring, counter and the
+                        // "QUICK CALL" line only appear once the key is clearly being held.
+                        withTimeoutOrNull(QUICK_CALL_SHOW_MS) { outcome = if (waitForUpOrCancellation() != null) 1 else 2 }
+                        if (outcome == 0) {
+                            holdStart = System.nanoTime(); currentOnHolding.value?.invoke(true)
+                            withTimeoutOrNull(QUICK_CALL_HOLD_MS - QUICK_CALL_SHOW_MS) { outcome = if (waitForUpOrCancellation() != null) 1 else 2 }
+                            holdStart = 0L; currentOnHolding.value?.invoke(false)
+                        }
                         when (outcome) {
-                            0 -> { pressCount++; onHold(); waitForUpOrCancellation() }
-                            1 -> { pressCount++; onClick() }
+                            0 -> { pressCount++; currentOnHold.value?.invoke(); waitForUpOrCancellation() }
+                            1 -> { pressCount++; currentOnClick.value() }
                         }
                     }
                 }
@@ -579,27 +607,59 @@ private fun HexKey(
  * are heard in silent / vibrate mode too (the user picked them explicitly); media volume 0 mutes them.
  */
 internal class KeyTones {
-    private val rate = 22050
-    private val cache = HashMap<String, ShortArray>()
-    private var track: android.media.AudioTrack? = null
+    private val rate = KEY_TONE_RATE
+    private val cache = HashMap<String, FloatArray>()
+    private val mixer = ToneMixer(rate)
+    @Volatile private var thread: Thread? = null
+    @Volatile private var released = false
 
     fun play(kind: Int, ch: Char) {
-        if (kind == 0) return
-        val pcm = cache.getOrPut("$kind$ch") { synth(kind, ch) }
-        runCatching {
-            track?.release()
-            track = android.media.AudioTrack.Builder()
+        if (kind == 0 || released) return
+        if (kind > 0) mixer.add(cache.getOrPut("$kind$ch") { synthKeyTone(kind, ch, rate) })
+        if (thread == null) synchronized(this) { if (thread == null) thread = Thread(::pump, "key-tones").apply { isDaemon = true; start() } }
+    }
+
+    /** One low-latency stream that keeps running while keys are pressed; it stops after 2 s of quiet. */
+    private fun pump() {
+        val track = runCatching {
+            val minBuf = android.media.AudioTrack.getMinBufferSize(rate, android.media.AudioFormat.CHANNEL_OUT_MONO, android.media.AudioFormat.ENCODING_PCM_FLOAT)
+            android.media.AudioTrack.Builder()
                 .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                .setAudioFormat(android.media.AudioFormat.Builder().setSampleRate(rate).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
-                .setBufferSizeInBytes(pcm.size * 2)
-                .setTransferMode(android.media.AudioTrack.MODE_STATIC)
-                .build().also { it.write(pcm, 0, pcm.size); it.play() }
+                .setAudioFormat(android.media.AudioFormat.Builder().setSampleRate(rate).setEncoding(android.media.AudioFormat.ENCODING_PCM_FLOAT).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
+                .setBufferSizeInBytes(maxOf(minBuf, 512 * 4))
+                .setTransferMode(android.media.AudioTrack.MODE_STREAM)
+                .setPerformanceMode(android.media.AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                .build()
+        }.getOrNull()
+        if (track == null) { thread = null; return }
+        val block = FloatArray(256)
+        var quiet = 0
+        var underruns = 0
+        try {
+            track.play()
+            while (!released && quiet < rate * 2) {
+                val idle = mixer.isIdle
+                mixer.render(block)
+                quiet = if (idle) quiet + block.size else 0
+                track.write(block, 0, block.size, android.media.AudioTrack.WRITE_BLOCKING)
+                if (track.underrunCount > underruns) { underruns = track.underrunCount; android.util.Log.w("KeyTones", "underrun $underruns") }
+            }
+        } catch (_: Throwable) {
+        } finally {
+            runCatching { track.stop(); track.release() }
+            thread = null
+            // A key pressed in the instant the stream was closing starts a fresh one.
+            if (!released && !mixer.isIdle) play(-1, ' ')
         }
     }
 
-    fun release() { runCatching { track?.release() }; track = null }
+    fun release() { released = true }
+}
 
-    private fun synth(kind: Int, ch: Char): ShortArray {
+internal const val KEY_TONE_RATE = 22050
+
+/** One key's tone as samples in -1..1, with soft edges. Pure Kotlin (unit-tested). */
+internal fun synthKeyTone(kind: Int, ch: Char, rate: Int): FloatArray {
         val keys = "123456789*0#+"
         val i = keys.indexOf(ch).coerceAtLeast(0)
         val step = 1f + i * 0.045f                       // gentle pitch rise across the keys
@@ -609,8 +669,20 @@ internal class KeyTones {
         val out = FloatArray(n)
         val tau = (2 * Math.PI).toFloat()
         fun sin(f: Float, t: Float) = kotlin.math.sin(tau * f * t)
-        fun sq(f: Float, t: Float) = if (((t * f) % 1f) < 0.5f) 1f else -1f
-        fun saw(f: Float, t: Float) = ((t * f) % 1f) * 2f - 1f
+        // Band-limited (polyBLEP) square and saw: the plain versions alias into a harsh fizz.
+        fun blep(p: Float, dt: Float): Float = when {
+            p < dt -> { val x = p / dt; x + x - x * x - 1f }
+            p > 1f - dt -> { val x = (p - 1f) / dt; x * x + x + x + 1f }
+            else -> 0f
+        }
+        fun sq(f: Float, t: Float): Float {
+            val p = (t * f) % 1f; val dt = (f / rate).coerceIn(1e-5f, 0.5f)
+            return (if (p < 0.5f) 1f else -1f) + blep(p, dt) - blep((p + 0.5f) % 1f, dt)
+        }
+        fun saw(f: Float, t: Float): Float {
+            val p = (t * f) % 1f; val dt = (f / rate).coerceIn(1e-5f, 0.5f)
+            return p * 2f - 1f - blep(p, dt)
+        }
         fun noise() = rnd.nextFloat() * 2f - 1f
         var phase = 0f
         // Karplus-Strong buffer for PLUCK.
@@ -669,13 +741,13 @@ internal class KeyTones {
                 }
             }
         }
-        // Soft fade-in/out so nothing clicks, then 16-bit.
-        val fade = (rate * 0.003f).toInt()
-        return ShortArray(n) { s ->
-            val g = minOf(1f, s / fade.toFloat(), (n - 1 - s) / fade.toFloat()).coerceAtLeast(0f)
-            (out[s].coerceIn(-1f, 1f) * g * Short.MAX_VALUE).toInt().toShort()
+        // Soft fade-in (2 ms) and a longer fade-out (8 ms) so no tone starts or ends on a step.
+        val fadeIn = (rate * 0.002f).toInt().coerceAtLeast(1)
+        val fadeOut = (rate * 0.008f).toInt().coerceAtLeast(1)
+        return FloatArray(n) { s ->
+            val g = minOf(1f, s / fadeIn.toFloat(), (n - 1 - s) / fadeOut.toFloat()).coerceAtLeast(0f)
+            out[s].coerceIn(-1f, 1f) * g
         }
-    }
 }
 
 @Composable

@@ -161,6 +161,8 @@ data class LauncherSettings(
     val nightShift: Boolean = false,
     /** New notifications run through the status bar as a terminal line (needs notification access). */
     val notifyTicker: Boolean = true,
+    /** Status bar color (#RRGGBB); null = white. */
+    val hudColor: String? = null,
     /** Folder tile names by slot index. A folder without one shows "FOLDER" + its first app. */
     val folderNames: Map<Int, String> = emptyMap(),
     /** Double-tap empty home screen to lock — opt-in, needs Launcher's accessibility service. */
@@ -174,7 +176,11 @@ data class LauncherSettings(
 
 /** Idle effects a single tile can carry while the grid is open — index is what's persisted, so
  *  new entries are only ever appended. 0 = none. */
-val TILE_EFFECTS = listOf("NONE", "PULSE", "NEON", "PRISM", "ORBIT", "FLICKER", "HEARTBEAT", "GLITCH")
+val TILE_EFFECTS = listOf(
+    "NONE", "PULSE", "NEON", "PRISM", "ORBIT", "FLICKER", "HEARTBEAT", "GLITCH",
+    "CIRCUIT", "DATASTREAM", "CORP SEAL", "ICE WALL", "SONAR", "ARC", "HOLO", "COUNTDOWN",
+    "SYNAPSE", "OVERCLOCK", "FIREWALL", "REBOOT"
+)
 
 /** FRAME RATE choices (Hz). 30 saves battery; above 60 only helps on 90/120 Hz screens. */
 val FRAME_RATES = listOf(30, 60, 90, 120)
@@ -212,7 +218,9 @@ val BACKGROUND_ANIMATIONS = listOf(
     // The NEURO family (see NeuroWallpapers.kt) — shown grouped right after NEURO LINKS in the picker.
     "NEURO · SYNAPSE BLOOM", "NEURO · GRID ROUTER", "NEURO · DEPTH CORTEX", "NEURO · GLITCH NET",
     "NEURO · TRACE ROUTE", "NEURO · ICE BREAKER", "NEURO · PARALLAX DEPTH", "NEURO · PULSE SYNC",
-    "NEURO · MINIMAL WIRE"
+    "NEURO · MINIMAL WIRE",
+    // The CYBER family (see CyberWallpapers.kt).
+    "MEGACITY", "NEON RAIN", "HOLO GLOBE", "CYBER EYE"
 )
 
 /** First index of the NEURO family block — the picker lists these directly after NEURO LINKS. */
@@ -271,6 +279,7 @@ class LauncherPrefs(private val context: Context) {
         val UI_SOUND = intPreferencesKey("ui_sound")
         val NIGHT_SHIFT = booleanPreferencesKey("night_shift")
         val NOTIFY_TICKER = booleanPreferencesKey("notify_ticker")
+        val HUD_COLOR = stringPreferencesKey("hud_color")
         val CALL_USE_PHOTO = booleanPreferencesKey("call_use_photo")
         val CALL_DEFAULT_EFFECT = intPreferencesKey("call_default_effect")
         val CALL_EFFECTS = stringSetPreferencesKey("call_effects")
@@ -343,7 +352,7 @@ class LauncherPrefs(private val context: Context) {
             callDefaultEffect = prefs[Keys.CALL_DEFAULT_EFFECT] ?: 0,
             callEffects = (prefs[Keys.CALL_EFFECTS] ?: emptySet()).mapNotNull { e -> e.split('|').takeIf { it.size == 2 }?.let { (k, v) -> v.toIntOrNull()?.let { k to it } } }.toMap(),
             phoneConfig = com.eversorhn.laun.ui.PhoneConfig(
-                layout = (prefs[Keys.PHONE_LAYOUT] ?: 0).coerceIn(0, 1),
+                layout = (prefs[Keys.PHONE_LAYOUT] ?: 0).coerceIn(0, com.eversorhn.laun.ui.PHONE_LAYOUTS.size - 1),
                 keyEffect = (prefs[Keys.PHONE_KEY_EFFECT] ?: 1).coerceIn(0, com.eversorhn.laun.ui.PHONE_KEY_EFFECTS.size - 1),
                 keySizeDp = (prefs[Keys.PHONE_KEY_SIZE] ?: 84).coerceIn(56, 120),
                 showLetters = prefs[Keys.PHONE_LETTERS] ?: true,
@@ -442,6 +451,7 @@ class LauncherPrefs(private val context: Context) {
             uiSound = (prefs[Keys.UI_SOUND] ?: 0).coerceIn(0, com.eversorhn.laun.ui.PHONE_KEY_SOUNDS.size - 1),
             nightShift = prefs[Keys.NIGHT_SHIFT] ?: false,
             notifyTicker = prefs[Keys.NOTIFY_TICKER] ?: true,
+            hudColor = prefs[Keys.HUD_COLOR]?.takeIf { it.startsWith("#") },
             doubleTapLock = prefs[Keys.DOUBLE_TAP_LOCK] ?: false,
             notificationDots = prefs[Keys.NOTIFICATION_DOTS] ?: false,
             tileEffects = (prefs[Keys.TILE_EFFECTS] ?: emptySet())
@@ -578,6 +588,7 @@ class LauncherPrefs(private val context: Context) {
     suspend fun setLaunchEffect(on: Boolean) { context.dataStore.edit { it[Keys.LAUNCH_EFFECT] = on } }
     suspend fun setUiSound(index: Int) { context.dataStore.edit { it[Keys.UI_SOUND] = index } }
     suspend fun setNightShift(on: Boolean) { context.dataStore.edit { it[Keys.NIGHT_SHIFT] = on } }
+    suspend fun setHudColor(hex: String?) { context.dataStore.edit { if (hex == null) it.remove(Keys.HUD_COLOR) else it[Keys.HUD_COLOR] = hex } }
     suspend fun setNotifyTicker(on: Boolean) { context.dataStore.edit { it[Keys.NOTIFY_TICKER] = on } }
 
     suspend fun setLockScreenLine(on: Boolean) { context.dataStore.edit { it[Keys.LOCK_SCREEN_LINE] = on } }

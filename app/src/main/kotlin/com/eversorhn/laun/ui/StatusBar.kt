@@ -42,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -117,6 +119,8 @@ fun StatusBar(
     customText: String = "",
     /** New notifications show here for a few seconds as "> APP · TITLE". */
     notifyTicker: Boolean = false,
+    /** Color for the whole bar (text and glyphs); null = white. */
+    tint: Color? = null,
     modifier: Modifier = Modifier
 ) {
     val latest by com.eversorhn.laun.data.Badges.latest.collectAsState(null)
@@ -259,6 +263,12 @@ fun StatusBar(
     // full width, battery/signal pinned right — regardless of how wide any of them are.
     Box(
         modifier = modifier.fillMaxWidth().height(20.dp)
+            // Colored bar: everything is drawn white/grey as usual, then multiplied by the color —
+            // white becomes the color, grey a darker shade of it, the red battery stays warm.
+            .then(if (tint != null) Modifier
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent { drawContent(); drawRect(tint, blendMode = androidx.compose.ui.graphics.BlendMode.Modulate) }
+            else Modifier)
     ) {
         if (showClock || showDate) {
             val date = if (showDate) remember(clock.take(5)) { SimpleDateFormat("EEE dd.MM", Locale.getDefault()).format(Date()).uppercase() } else ""

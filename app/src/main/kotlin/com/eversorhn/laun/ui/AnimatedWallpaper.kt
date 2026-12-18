@@ -207,7 +207,7 @@ internal fun DrawScope.drawBackgroundScene(kind: Int, state: BackgroundState, ti
             BG_DATA_STREAM -> drawDataStream(state.stream, fx)
             BG_BINARY_NOISE -> drawBinaryNoise(state.binary, fx, textMeasurer)
             BG_ORBITAL_RINGS -> drawOrbitalRings(state.orbit, fx)
-            else -> drawNeuroVariant(kind, state.neuroVariants, fx, textMeasurer)
+            else -> if (!drawCyberScene(kind, state.cyber, fx)) drawNeuroVariant(kind, state.neuroVariants, fx, textMeasurer)
         }
         if (kind != OLED_BLACK_INDEX) drawVignette(state.vignette)
 }
@@ -271,6 +271,7 @@ internal class BackgroundState {
     val binary by lazy { BinaryState() }
     val orbit by lazy { OrbitState() }
     val neuroVariants by lazy { NeuroVariantStates() }
+    val cyber by lazy { CyberStates() }
 }
 
 internal const val TWO_PI = (2.0 * PI).toFloat()

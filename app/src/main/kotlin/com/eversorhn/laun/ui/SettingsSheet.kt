@@ -150,6 +150,8 @@ fun SettingsSheet(
     nightShift: Boolean = false,
     onNightShiftChange: (Boolean) -> Unit = {},
     notifyTicker: Boolean = true,
+    hudColor: String? = null,
+    onHudColorChange: (String?) -> Unit = {},
     onNotifyTickerChange: (Boolean) -> Unit = {},
     /** The last change can still be undone (for a few seconds). */
     undoAvailable: Boolean = false,
@@ -558,6 +560,17 @@ fun SettingsSheet(
                     ChipGrid(items = chips, disabled = buildSet { if (!hudShowBattery) add("BATTERY %"); if (!hudShowClock) add("MILLISECONDS") })
                     StatusTextField(hudCustomText, onHudCustomTextChange)
                     ToggleRow(label = "NOTIFICATIONS AS TICKER", checked = notifyTicker, onCheckedChange = onNotifyTickerChange)
+                    Text("STATUS BAR COLOR", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp, modifier = Modifier.padding(top = 10.dp))
+                    TILE_COLOR_PALETTE.chunked(5).forEach { row ->
+                        Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { col ->
+                                val hex = String.format("#%06X", 0xFFFFFF and col.toArgb())
+                                val on = hudColor.equals(hex, ignoreCase = true)
+                                Box(modifier = Modifier.weight(1f).height(30.dp).background(col).border(if (on) 3.dp else 0.dp, LaunColors.fg).clickable { onHudColorChange(hex) })
+                            }
+                        }
+                    }
+                    LinkRow(text = if (hudColor == null) "✓ WHITE (DEFAULT)" else "WHITE (DEFAULT)", onClick = { onHudColorChange(null) }, topPadding = 6.dp)
                 }
                 Text(
                     text = "TAP AN ITEM TO SHOW OR HIDE IT · ON THE HOME SCREEN, TAP THE CLOCK FOR ALARMS AND THE BATTERY FOR BATTERY SETTINGS",
@@ -728,9 +741,10 @@ fun SettingsSheet(
         // to the very end — its persisted index stays where it always was (see OLED_BLACK_INDEX),
         // only the display order differs, mapped through displayOrder both ways.
         val displayOrder = remember {
-            val neuro = (com.eversorhn.laun.data.NEURO_VARIANT_FIRST until BACKGROUND_ANIMATIONS.size).toList()
-            val rest = BACKGROUND_ANIMATIONS.indices.filter { it != 0 && it != OLED_BLACK_INDEX && it !in neuro }
-            listOf(0) + neuro + rest + OLED_BLACK_INDEX
+            val neuro = (com.eversorhn.laun.data.NEURO_VARIANT_FIRST until BG_CYBER_SKYLINE).toList()
+            val cyber = (BG_CYBER_SKYLINE until BACKGROUND_ANIMATIONS.size).toList()
+            val rest = BACKGROUND_ANIMATIONS.indices.filter { it != 0 && it != OLED_BLACK_INDEX && it !in neuro && it !in cyber }
+            listOf(0) + neuro + cyber + rest + OLED_BLACK_INDEX
         }
         val options = listOf("NONE", "ANDROID WALLPAPER") + displayOrder.map { BACKGROUND_ANIMATIONS[it] }
         val selectedIndex = when {
@@ -759,8 +773,9 @@ fun SettingsSheet(
             onDismiss = { showBackgroundPicker = false },
             immersiveEnabled = immersiveEnabled,
             sections = run {
-                val neuroEnd = 1 + 1 + (BACKGROUND_ANIMATIONS.size - com.eversorhn.laun.data.NEURO_VARIANT_FIRST)
-                listOf("BASICS" to 0..1, "NEURO" to 2..neuroEnd, "TECH & RETRO" to ((neuroEnd + 1) until options.size - 1), "POWER SAVING" to (options.size - 1)..(options.size - 1))
+                val neuroEnd = 1 + 1 + (BG_CYBER_SKYLINE - com.eversorhn.laun.data.NEURO_VARIANT_FIRST)
+                val cyberEnd = neuroEnd + (BACKGROUND_ANIMATIONS.size - BG_CYBER_SKYLINE)
+                listOf("BASICS" to 0..1, "NEURO" to 2..neuroEnd, "CYBER" to (neuroEnd + 1)..cyberEnd, "TECH & RETRO" to ((cyberEnd + 1) until options.size - 1), "POWER SAVING" to (options.size - 1)..(options.size - 1))
             },
             // The real background changes live behind the picker — that IS the preview.
             seeThrough = true
@@ -1244,7 +1259,7 @@ internal fun PhoneConfigControls(phoneConfig: PhoneConfig, onPhoneConfigChange: 
         }
     }
     LinkRow(text = if (phoneConfig.accentColor == null) "✓ SAME AS PHONE TILE" else "SAME AS PHONE TILE", onClick = { onPhoneConfigChange(phoneConfig.copy(accentColor = null)) }, topPadding = 6.dp)
-    SegmentedRow(label = "KEYPAD", options = PHONE_LAYOUTS, selected = phoneConfig.layout, onSelect = { onPhoneConfigChange(phoneConfig.copy(layout = it)) })
+    ChoiceGrid(label = "KEYPAD", options = PHONE_LAYOUTS, selected = phoneConfig.layout, onSelect = { onPhoneConfigChange(phoneConfig.copy(layout = it)) })
     SegmentedRow(label = "KEY SIZE", options = listOf("S", "M", "L", "XL"), selected = PHONE_KEY_STEPS.indexOf(phoneConfig.keySizeDp), onSelect = { onPhoneConfigChange(phoneConfig.copy(keySizeDp = PHONE_KEY_STEPS[it])) })
     ChoiceGrid(label = "KEY EFFECT", options = PHONE_KEY_EFFECTS, selected = phoneConfig.keyEffect, onSelect = { onPhoneConfigChange(phoneConfig.copy(keyEffect = it)) })
     ChoiceGrid(label = "KEY SOUND", options = PHONE_KEY_SOUNDS, selected = phoneConfig.keySound, onSelect = { onPhoneConfigChange(phoneConfig.copy(keySound = it)) })
@@ -1301,7 +1316,7 @@ private val SETTINGS_INDEX = listOf(
     "LOCK SCREEN · LIVE WALLPAPER" to "STYLE",
     "SHOW STATUS BAR" to "STATUS BAR", "CLOCK · DATE · MILLISECONDS" to "STATUS BAR", "BATTERY · BATTERY %" to "STATUS BAR",
     "SIGNAL · WIFI · BLUETOOTH" to "STATUS BAR", "STANDBY / ACTIVE · CURSOR" to "STATUS BAR", "OWN TEXT" to "STATUS BAR",
-    "NOTIFICATIONS AS TICKER" to "STATUS BAR",
+    "NOTIFICATIONS AS TICKER" to "STATUS BAR", "STATUS BAR COLOR" to "STATUS BAR",
     "MAGNIFY UNDER FINGER" to "CONTROLS", "MAGNIFY EFFECT" to "CONTROLS", "SEARCH: OPEN UNIQUE MATCH" to "CONTROLS",
     "DOUBLE TAP TO LOCK" to "CONTROLS", "ALWAYS SHOW GRID" to "CONTROLS", "NOTIFICATION DOTS" to "CONTROLS",
     "BOOT EFFECT WHEN OPENING AN APP" to "CONTROLS", "UI SOUND · CLICK SOUNDS" to "CONTROLS", "TILE MENU DELAY · SETTINGS DELAY" to "CONTROLS",

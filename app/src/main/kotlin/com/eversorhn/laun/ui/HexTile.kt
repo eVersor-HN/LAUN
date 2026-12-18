@@ -889,8 +889,141 @@ private fun ContentDrawScope.drawTileEffect(kind: Int, t: Float, color: Color, r
                 translate(left = -dx * 0.6f) { ring(RENDER_SCALE, 0.5f, 1.5f * dp) }
             }
         }
+        8 -> { // CIRCUIT — copper traces route in from three corners to a core, light up, fade
+            ring(RENDER_SCALE, 0.3f, 1f * dp)
+            val p = (t * 2f) % 1f
+            val core = Offset(w / 2f, h / 2f)
+            for (k in intArrayOf(0, 2, 4)) {
+                val a = vtx(k, w, h, RENDER_SCALE * 0.92f)
+                val elbow = Offset(a.x, core.y + (a.y - core.y) * 0.45f)
+                val grow = ((p - k * 0.05f) / 0.45f).coerceIn(0f, 1f)
+                val fade = if (p > 0.7f) 1f - (p - 0.7f) / 0.3f else 1f
+                val col = color.copy(alpha = 0.85f * fade * reveal)
+                val l1 = (grow * 2f).coerceAtMost(1f)
+                drawLine(col, a, lerpO(a, elbow, l1), 1.4f * dp)
+                if (grow > 0.5f) drawLine(col, elbow, lerpO(elbow, core, (grow - 0.5f) * 2f), 1.4f * dp)
+                drawCircle(col, 2f * dp, a)
+            }
+            if (p in 0.45f..0.75f) drawCircle(color.copy(alpha = (1f - kotlin.math.abs(p - 0.6f) / 0.15f) * reveal), 4f * dp, core, style = Stroke(1.5f * dp))
+        }
+        9 -> { // DATASTREAM — the outline is a dashed data bus that flows around the tile
+            val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f * dp, 5f * dp, 2f * dp, 5f * dp), -t * cache.hexLength * 2f)
+            drawPath(cache.hex, color.copy(alpha = 0.9f * reveal), style = Stroke(width = 1.8f * dp, pathEffect = dash))
+            ring(RENDER_SCALE, 0.12f, 4f * dp)
+        }
+        10 -> { // CORP SEAL — a slowly turning inner seal with six ticks, like a corporate watermark
+            ring(RENDER_SCALE, 0.35f, 1f * dp)
+            val c = Offset(w / 2f, h / 2f)
+            val r = minOf(w, h) * 0.36f
+            rotate(t * 360f, pivot = c) {
+                drawCircle(color.copy(alpha = 0.35f * reveal), r, c, style = Stroke(0.8f * dp))
+                for (k in 0 until 6) {
+                    val ang = k * tau / 6f
+                    val o = Offset(c.x + kotlin.math.cos(ang) * r, c.y + kotlin.math.sin(ang) * r)
+                    val i = Offset(c.x + kotlin.math.cos(ang) * (r - 6f * dp), c.y + kotlin.math.sin(ang) * (r - 6f * dp))
+                    drawLine(color.copy(alpha = 0.7f * reveal), o, i, 1.2f * dp)
+                }
+            }
+        }
+        11 -> { // ICE WALL — an outer barrier whose six segments drop out and come back, like intrusion countermeasures
+            ring(RENDER_SCALE, 0.5f, 1.2f * dp)
+            val slot = (t * 24).toInt()
+            for (k in 0 until 6) {
+                if (cellNoise(slot, k + 20, seed) < 0.22f) continue
+                drawLine(color.copy(alpha = 0.75f * reveal), vtx(k, w, h, 1.05f), vtx((k + 1) % 6, w, h, 1.05f), 2.2f * dp)
+            }
+        }
+        12 -> { // SONAR — round pings rise from the middle and fade at the rim
+            ring(RENDER_SCALE, 0.35f, 1f * dp)
+            val c = Offset(w / 2f, h / 2f)
+            for (k in 0..2) {
+                val q = ((t * 3f) + k / 3f) % 1f
+                drawCircle(color.copy(alpha = (1f - q) * 0.6f * reveal), minOf(w, h) * 0.45f * q, c, style = Stroke(1.3f * dp))
+            }
+            drawCircle(color.copy(alpha = 0.8f * reveal), 2f * dp, c)
+        }
+        13 -> { // ARC — now and then an electric arc jumps between two corners
+            ring(RENDER_SCALE, 0.4f, 1.2f * dp)
+            val slot = (t * 16).toInt()
+            if (cellNoise(slot, 31, seed) > 0.55f) {
+                val a = vtx((cellNoise(slot, 32, seed) * 6).toInt() % 6, w, h, RENDER_SCALE)
+                val b = vtx(((cellNoise(slot, 33, seed) * 3).toInt() + 2 + (cellNoise(slot, 32, seed) * 6).toInt()) % 6, w, h, RENDER_SCALE)
+                val path = Path().apply {
+                    moveTo(a.x, a.y)
+                    for (j in 1..6) {
+                        val f = j / 7f
+                        val jit = (cellNoise(slot * 7 + j, 34, seed) - 0.5f) * 16f * dp
+                        lineTo(a.x + (b.x - a.x) * f + jit, a.y + (b.y - a.y) * f - jit)
+                    }
+                    lineTo(b.x, b.y)
+                }
+                drawPath(path, color.copy(alpha = 0.25f * reveal), style = Stroke(5f * dp))
+                drawPath(path, Color.White.copy(alpha = 0.9f * reveal), style = Stroke(1.2f * dp))
+            }
+        }
+        14 -> { // HOLO — a hologram outline split into cyan and magenta, drifting apart and back
+            val d = (kotlin.math.sin(t * tau * 2f) * 2.5f + 1f) * dp
+            translate(left = -d) { buildHexPath(cache.scratch, w, h, RENDER_SCALE); drawPath(cache.scratch, Color(0xFF00E5FF).copy(alpha = 0.55f * reveal), style = Stroke(1.4f * dp)) }
+            translate(left = d) { buildHexPath(cache.scratch, w, h, RENDER_SCALE); drawPath(cache.scratch, Color(0xFFFF2FB0).copy(alpha = 0.55f * reveal), style = Stroke(1.4f * dp)) }
+            ring(RENDER_SCALE, 0.8f, 1f * dp)
+        }
+        15 -> { // COUNTDOWN — the outline drains like a timer ring, then refills in one flash
+            val len = cache.hexLength
+            val p = (t * 2f) % 1f
+            ring(RENDER_SCALE, 0.15f, 2f * dp)
+            cache.scratch.reset()
+            if (p < 0.9f) cache.measure.getSegment(0f, len * (1f - p / 0.9f), cache.scratch, true)
+            else cache.measure.getSegment(0f, len * ((p - 0.9f) / 0.1f), cache.scratch, true)
+            drawPath(cache.scratch, color.copy(alpha = 0.9f * reveal), style = Stroke(width = 2.2f * dp, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+        16 -> { // SYNAPSE — three inner nodes, signals travel between them
+            ring(RENDER_SCALE, 0.3f, 1f * dp)
+            val nodes = listOf(Offset(w * 0.5f, h * 0.3f), Offset(w * 0.3f, h * 0.65f), Offset(w * 0.7f, h * 0.65f))
+            for (k in 0..2) {
+                val a = nodes[k]; val b = nodes[(k + 1) % 3]
+                drawLine(color.copy(alpha = 0.22f * reveal), a, b, 0.8f * dp)
+                val q = ((t * 3f) + k * 0.33f) % 1f
+                drawCircle(color.copy(alpha = 0.9f * reveal), 1.8f * dp, lerpO(a, b, q))
+            }
+            nodes.forEachIndexed { k, n -> drawCircle(color.copy(alpha = (0.5f + 0.5f * kotlin.math.sin(t * tau * 3f + k * 2f)) * reveal), 2.6f * dp, n) }
+        }
+        17 -> { // OVERCLOCK — heat builds: pulses get faster and whiter, then a cool-down
+            val p = t
+            val heat = if (p < 0.8f) p / 0.8f else 1f - (p - 0.8f) / 0.2f
+            val beat = (kotlin.math.sin(p * tau * (2f + 10f * heat * heat)) + 1f) / 2f
+            val hot = androidx.compose.ui.graphics.lerp(color, Color.White, heat * 0.7f)
+            for (k in 0..3) { buildHexPath(cache.scratch, w, h, RENDER_SCALE); drawPath(cache.scratch, hot.copy(alpha = (0.2f + 0.5f * beat * heat) / (k + 1) * reveal), style = Stroke((2f + k * 3.5f) * dp)) }
+            ring(RENDER_SCALE, 0.5f + 0.5f * beat, 1.5f * dp)
+        }
+        18 -> { // FIREWALL — two dashed rings turning against each other
+            val l = cache.hexLength
+            buildHexPath(cache.scratch, w, h, RENDER_SCALE)
+            drawPath(cache.scratch, color.copy(alpha = 0.75f * reveal), style = Stroke(1.6f * dp, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(14f * dp, 8f * dp), t * l)))
+            buildHexPath(cache.scratch, w, h, RENDER_SCALE * 0.88f)
+            drawPath(cache.scratch, color.copy(alpha = 0.45f * reveal), style = Stroke(1.2f * dp, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4f * dp, 6f * dp), -t * l)))
+        }
+        19 -> { // REBOOT — goes dark, then comes back with a short power-on stutter
+            val p = t
+            val a = when {
+                p < 0.6f -> 1f
+                p < 0.7f -> 1f - (p - 0.6f) / 0.1f
+                p < 0.78f -> 0f
+                else -> if (cellNoise((p * 90).toInt(), 41, seed) > 0.4f || p > 0.92f) 1f else 0.1f
+            }
+            glow(0.7f * a)
+        }
     }
 }
+
+private fun vtx(k: Int, w: Float, h: Float, scale: Float): Offset {
+    val cx = w / 2f; val cy = h / 2f; val hw = cx * scale; val hh = cy * scale
+    return when (k % 6) {
+        0 -> Offset(cx, cy - hh); 1 -> Offset(cx + hw, cy - hh / 2f); 2 -> Offset(cx + hw, cy + hh / 2f)
+        3 -> Offset(cx, cy + hh); 4 -> Offset(cx - hw, cy + hh / 2f); else -> Offset(cx - hw, cy - hh / 2f)
+    }
+}
+
+private fun lerpO(a: Offset, b: Offset, f: Float) = Offset(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)
 
 /**
  * A tile label that always fits: wraps onto up to [maxLines] lines at word boundaries and, if a

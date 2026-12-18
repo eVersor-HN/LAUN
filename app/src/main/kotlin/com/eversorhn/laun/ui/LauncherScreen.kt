@@ -641,6 +641,7 @@ fun LauncherScreen(
                 showCursor = settings.hudShowCursor,
                 customText = settings.hudCustomText,
                 notifyTicker = settings.notifyTicker,
+                tint = settings.hudColor?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() },
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
@@ -934,6 +935,8 @@ fun LauncherScreen(
             nightShift = settings.nightShift,
             onNightShiftChange = { scope.launch { prefs.setNightShift(it) } },
             notifyTicker = settings.notifyTicker,
+            hudColor = settings.hudColor,
+            onHudColorChange = { scope.launch { prefs.setHudColor(it) } },
             onNotifyTickerChange = { on ->
                 scope.launch { prefs.setNotifyTicker(on) }
                 if (on && !com.eversorhn.laun.data.BadgeListenerService.isEnabled(context)) {
