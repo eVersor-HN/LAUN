@@ -85,6 +85,8 @@ class CallActivity : ComponentActivity() {
                 LaunchedEffect(calls.isEmpty()) { if (calls.isEmpty()) { delay(1800); finish() } }
                 @Suppress("DEPRECATION")
                 val state = if (calls.isEmpty()) Call.STATE_DISCONNECTED else (call?.state ?: Call.STATE_DISCONNECTED)
+                // Answered (here or elsewhere): the incoming-call notification has done its job.
+                LaunchedEffect(state) { if (state != Call.STATE_RINGING) getSystemService(android.app.NotificationManager::class.java)?.cancel(LauncherInCallService.NOTIFICATION_ID) }
                 // Screen off at the ear during a call on the earpiece.
                 LaunchedEffect(state, audio?.route) {
                     val ear = state == Call.STATE_ACTIVE || state == Call.STATE_DIALING
@@ -107,6 +109,19 @@ class CallActivity : ComponentActivity() {
         }
     }
 
+    // The heads-up "incoming call" notification only while this screen is NOT showing.
+    override fun onResume() {
+        super.onResume()
+        getSystemService(android.app.NotificationManager::class.java)?.cancel(LauncherInCallService.NOTIFICATION_ID)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onPause() {
+        super.onPause()
+        val ringing = CallManager.calls.value.firstOrNull { it.state == Call.STATE_RINGING }
+        if (ringing != null && !isFinishing) (CallManager.service as? LauncherInCallService)?.showIncomingNotification(ringing)
+    }
+
     override fun onDestroy() { setProximity(false); super.onDestroy() }
 }
 
@@ -122,6 +137,22 @@ private suspend fun lookupCaller(context: Context, number: String): CallerInfo =
                 CallerInfo(name, photo)
             } else null
         }
+            // Fallback: the same number written differently (with / without +country): last 8 digits.
+            ?: context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.PHOTO_URI),
+                null, null, null
+            )?.use { c ->
+                val key = callNumberKey(number)
+                var found: CallerInfo? = null
+                while (found == null && c.moveToNext()) {
+                    if (key.length >= 6 && callNumberKey(c.getString(1) ?: "") == key) {
+                        val photo = c.getString(2)?.let { p -> context.contentResolver.openInputStream(Uri.parse(p))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }
+                        found = CallerInfo(c.getString(0), photo)
+                    }
+                }
+                found
+            }
     }.getOrNull() ?: CallerInfo(null, null)
 }
 
@@ -180,8 +211,8 @@ private fun CallScreen(call: Call?, state: Int, audio: CallAudioState?, settings
         ) {
             Text(status, color = if (state == Call.STATE_DISCONNECTED) Color(0xFFFF2D3C) else accent, fontFamily = MonoFontFamily, fontSize = 13.sp, letterSpacing = 3.sp, modifier = Modifier.padding(top = 24.dp))
             Spacer(Modifier.weight(0.6f))
-            // Photo (when allowed and present) or the contact's / default effect.
-            Box(modifier = Modifier.size(230.dp), contentAlignment = Alignment.Center) {
+            // Photo (when allowed and present) or the contact's / default effect — hidden while the in-call keypad is open.
+            if (!(showKeys && state == Call.STATE_ACTIVE)) Box(modifier = Modifier.size(230.dp), contentAlignment = Alignment.Center) {
                 val photo = caller.photo
                 if (settings.callUsePhoto && photo != null) {
                     Image(photo, null, contentScale = ContentScale.Crop, modifier = Modifier.size(180.dp, 207.dp).clip(HexShape).border(2.dp, accent, HexShape))

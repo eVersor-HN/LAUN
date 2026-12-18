@@ -52,7 +52,7 @@ class LauncherInCallService : InCallService() {
         CallManager.audio.value = audioState
     }
 
-    private fun showIncomingNotification(call: Call) {
+    fun showIncomingNotification(call: Call) {
         val nm = getSystemService(NotificationManager::class.java) ?: return
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Calls", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null) })
