@@ -11,5 +11,5 @@ captures/
 .cxx/
 
 .kotlin/
-Chakra_Petch,JetBrains_Mono.zip
-Chakra_Petch,JetBrains_Mono/
+# Local font downloads
+/Chakra_Petch*
