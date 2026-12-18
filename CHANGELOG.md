@@ -8,11 +8,21 @@ Built forward. Tracked clearly. Newest first.
 
 NEW
 
+- Own call screen (PHONE → USE OWN CALL SCREEN, makes Launcher the phone app): calls in the
+  launcher style over its background — contact photo or one of 20 effects (a default, plus one per
+  contact: long-press it in CONTACTS), status with timer / hold / end reason, MUTE, SPEAKER, KEYPAD
+  (tones during the call), HOLD, END; incoming calls with ANSWER / DECLINE, a full-screen alert on
+  the lock screen and the screen switching off at the ear. GIVE PHONE BACK switches back anytime.
+- 20 key sounds (DTMF, BLIP, GLITCH, LASER, SONAR, CLICK, KEYBOARD, BUBBLE, ZAP, COIN, DROP, BELL,
+  PLUCK, BASS, NEON HUM, DATA, CHIME, VOID, MEOW, WOOF), all generated live.
+- Phone color: pick any color for the phone screen, or keep the phone tile's.
 - PHONE settings: keypad SYMMETRIC (new default) or HONEYCOMB, key size S / M / L / XL, six key
   effects (NONE, GLOW, RIPPLE, PULSE, SPARKS, FLASH), optional key sounds (DTMF, BLIP, GLITCH —
   generated live, no sound files), which tab opens first, letters on keys, vibration.
 - The phone screen shows the launcher's own background (e.g. NEURO LINKS), dimmed for
   readability (adjustable or off), and a small gear opens all phone options right there.
+- Digits sit exactly in the middle of their keys; FAVORITES, RECENTS and CONTACTS are centered and
+  scroll upward when long; the contact search moved to the bottom, within thumb reach.
 
 CHANGED
 
