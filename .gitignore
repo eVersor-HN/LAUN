@@ -9,3 +9,5 @@ build/
 app/build/
 captures/
 .cxx/
+
+.kotlin/
