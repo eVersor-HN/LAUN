@@ -151,14 +151,16 @@ fun PhoneScreen(
                     val favs = contacts.filter { it.starred }.distinctBy { it.name }
                     if (favs.isEmpty()) Hint(if (contacts.isEmpty()) "ALLOW CONTACTS TO SEE FAVORITES" else "STAR CONTACTS IN YOUR CONTACTS APP TO SEE THEM HERE")
                     LazyVerticalGrid(columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                        items(favs) { c ->
+                        items(favs.size, span = { i -> androidx.compose.foundation.lazy.grid.GridItemSpan(if (i == favs.size - 1 && favs.size % 2 == 1) 2 else 1) }) { i ->
+                            val c = favs[i]
                             Column(
                                 modifier = Modifier.fillMaxWidth().height(86.dp).border(1.dp, accent.copy(alpha = 0.7f)).background(accent.copy(alpha = 0.10f))
                                     .clickable { call(c.number) }.padding(12.dp),
-                                verticalArrangement = Arrangement.Center
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(c.name, color = LaunColors.fg, fontFamily = HeadFontFamily, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(c.number, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, maxLines = 1)
+                                Text(c.name, color = LaunColors.fg, fontFamily = HeadFontFamily, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                                Text(c.number, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, maxLines = 1, textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -237,21 +239,7 @@ private fun KeypadTab(
         tones.play(config.keySound, ch)
     }
     Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        // Number readout with a backspace (long-press clears).
-        Row(modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = number.ifEmpty { "_" },
-                color = if (number.isEmpty()) LaunColors.dim else LaunColors.fg,
-                fontFamily = MonoFontFamily, fontSize = if (number.length > 13) 22.sp else 30.sp, letterSpacing = 2.sp,
-                textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.weight(1f)
-            )
-            if (number.isNotEmpty()) {
-                Text(
-                    "⌫", color = LaunColors.fg, fontSize = 22.sp,
-                    modifier = Modifier.combinedClickable(onClick = { onNumber(number.dropLast(1)) }, onLongClick = { onNumber("") }).padding(10.dp)
-                )
-            }
-        }
+        Spacer(Modifier.weight(1f))
         // Matching contacts while typing.
         Column(modifier = Modifier.fillMaxWidth().height(64.dp)) {
             suggestions.take(2).forEach { c ->
@@ -261,7 +249,23 @@ private fun KeypadTab(
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+        // Number readout with a backspace (long-press clears) — right above the keys, like any dialer.
+        Row(modifier = Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(44.dp))
+            Text(
+                text = number.ifEmpty { "_" },
+                color = if (number.isEmpty()) LaunColors.dim else LaunColors.fg,
+                fontFamily = MonoFontFamily, fontSize = if (number.length > 13) 22.sp else 30.sp, letterSpacing = 2.sp,
+                textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.weight(1f)
+            )
+            Box(modifier = Modifier.width(44.dp), contentAlignment = Alignment.Center) {
+                if (number.isNotEmpty()) Text(
+                    "⌫", color = LaunColors.fg, fontSize = 22.sp,
+                    modifier = Modifier.combinedClickable(onClick = { onNumber(number.dropLast(1)) }, onLongClick = { onNumber("") }).padding(10.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             // Never wider than the screen: the key shrinks if the chosen size wouldn't fit.
             val honey = config.layout == 1
@@ -269,10 +273,10 @@ private fun KeypadTab(
             val keyW: Dp = minOf(config.keySizeDp.dp, maxKey)
             val keyH: Dp = keyW * 1.1547f
             val rows = listOf("123", "456", "789", "*0#")
-            // SYMMETRIC: three centered columns, rows stacked with a small gap.
+            // SYMMETRIC: three centered columns, rows stacked with a small gap (keys never overlap).
             // HONEYCOMB: interlocking rows, every other one shifted half a key.
             val gapX = if (honey) 0.dp else keyW * 0.06f
-            val stepY = if (honey) keyH * 0.75f else keyH * 0.86f
+            val stepY = if (honey) keyH * 0.75f else keyH + keyW * 0.05f
             val boxW = if (honey) keyW * 3.5f else keyW * 3 + gapX * 2
             Box(modifier = Modifier.width(boxW).height(stepY * 3 + keyH)) {
                 rows.forEachIndexed { r, keys ->
@@ -358,8 +362,8 @@ private fun HexKey(modifier: Modifier, label: String, sub: String, accent: Color
 
 /**
  * Key tones, synthesized on the fly (no sound files): DTMF = the classic dual tone, BLIP = a short
- * square-wave chirp per key, GLITCH = a bit-crushed digital burst. Played through the media stream,
- * so the volume buttons and silent mode apply.
+ * square-wave chirp per key, GLITCH = a bit-crushed digital burst. Played at MEDIA volume, so they
+ * are heard in silent / vibrate mode too (the user picked them explicitly); media volume 0 mutes them.
  */
 private class KeyTones {
     private val rate = 22050
@@ -372,7 +376,7 @@ private class KeyTones {
         runCatching {
             track?.release()
             track = android.media.AudioTrack.Builder()
-                .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 .setAudioFormat(android.media.AudioFormat.Builder().setSampleRate(rate).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
                 .setBufferSizeInBytes(pcm.size * 2)
                 .setTransferMode(android.media.AudioTrack.MODE_STATIC)
