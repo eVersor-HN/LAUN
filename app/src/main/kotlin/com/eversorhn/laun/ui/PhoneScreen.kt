@@ -91,13 +91,22 @@ fun PhoneScreen(
     config: PhoneConfig = PhoneConfig(),
     onConfigChange: (PhoneConfig) -> Unit = {},
     /** The launcher's own background (animated scene or wallpaper), drawn behind everything. */
-    backdrop: @Composable () -> Unit = {}
+    backdrop: @Composable () -> Unit = {},
+    /** Pre-filled number (a "dial" link from another app). */
+    initialNumber: String = "",
+    callUsePhoto: Boolean = true,
+    callDefaultEffect: Int = 0,
+    callEffects: Map<String, Int> = emptyMap(),
+    onCallUsePhoto: (Boolean) -> Unit = {},
+    onCallDefaultEffect: (Int) -> Unit = {},
+    onCallEffect: (numberKey: String, effect: Int?) -> Unit = { _, _ -> }
 ) {
+    var effectFor by remember { mutableStateOf<PhoneContact?>(null) }
     val context = LocalContext.current
     var showConfig by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = config.startTab.coerceIn(0, 3)) { PHONE_TABS.size }
-    var number by remember { mutableStateOf("") }
+    var number by remember { mutableStateOf(initialNumber) }
     var query by remember { mutableStateOf("") }
     var contacts by remember { mutableStateOf<List<PhoneContact>>(emptyList()) }
     var recents by remember { mutableStateOf<List<RecentCall>>(emptyList()) }
@@ -201,7 +210,8 @@ fun PhoneScreen(
                     if (contacts.isEmpty()) Hint("ALLOW CONTACTS TO SEE THEM HERE")
                     LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterVertically)) {
                         items(shown) { c ->
-                            Row(modifier = Modifier.fillMaxWidth().clickable { call(c.number) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            // Long-press: this contact's own call screen effect.
+                            Row(modifier = Modifier.fillMaxWidth().combinedClickable(onClick = { call(c.number) }, onLongClick = { effectFor = c }).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(c.name, color = LaunColors.fg, fontFamily = HeadFontFamily, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(c.number, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp)
                             }
@@ -212,6 +222,24 @@ fun PhoneScreen(
                 }
             }
             }
+            }
+        }
+        // One contact's call screen effect (long-press in CONTACTS).
+        effectFor?.let { c ->
+            val key = com.eversorhn.laun.call.callNumberKey(c.number)
+            Box(modifier = Modifier.fillMaxSize().background(LaunColors.bg.copy(alpha = 0.6f)).clickable { effectFor = null })
+            Column(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
+                    .background(LaunColors.bg2).border(1.dp, LaunColors.border).clickable(enabled = false) {}
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(c.name.uppercase(), color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 2.sp)
+                val current = callEffects[key]
+                CallEffect(current ?: callDefaultEffect, accent, Modifier.size(150.dp))
+                ChoiceGrid(label = "CALL EFFECT", options = CALL_EFFECTS, selected = current ?: -1, onSelect = { onCallEffect(key, it) }, columns = 4)
+                LinkRow(text = if (current == null) "✓ USE DEFAULT EFFECT" else "USE DEFAULT EFFECT", onClick = { onCallEffect(key, null) }, topPadding = 6.dp)
+                LinkRow(text = "DONE", onClick = { effectFor = null }, topPadding = 6.dp)
             }
         }
         // Options panel behind the gear: every phone-screen setting, applied live.
@@ -234,6 +262,7 @@ fun PhoneScreen(
                     Text("DONE", color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp, modifier = Modifier.clickable { showConfig = false }.padding(6.dp))
                 }
                 PhoneConfigControls(config, onConfigChange)
+                CallScreenControls(callUsePhoto, onCallUsePhoto, callDefaultEffect, onCallDefaultEffect)
             }
         }
         }

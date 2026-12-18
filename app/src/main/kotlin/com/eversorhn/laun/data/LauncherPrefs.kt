@@ -51,6 +51,12 @@ data class LauncherSettings(
     val ownPhoneScreen: Boolean = true,
     /** PHONE screen look & feel (Settings → PHONE). */
     val phoneConfig: com.eversorhn.laun.ui.PhoneConfig = com.eversorhn.laun.ui.PhoneConfig(),
+    /** Call screen: show the contact photo when there is one (otherwise the effect). */
+    val callUsePhoto: Boolean = true,
+    /** Call screen effect for everyone without their own, index into CALL_EFFECTS. */
+    val callDefaultEffect: Int = 0,
+    /** Per-contact call screen effect, keyed by the last 8 digits of the number. */
+    val callEffects: Map<String, Int> = emptyMap(),
     /** FRAME RATE for animations: one of [FRAME_RATES]. */
     val animationFps: Int = 60,
     /** -1 = no reveal animation (tiles snap instantly); otherwise an index into [REVEAL_ANIMATIONS]. */
@@ -245,6 +251,9 @@ class LauncherPrefs(private val context: Context) {
         val PHONE_BACKGROUND = booleanPreferencesKey("phone_background")
         val PHONE_DIM = intPreferencesKey("phone_dim")
         val PHONE_ACCENT = stringPreferencesKey("phone_accent")
+        val CALL_USE_PHOTO = booleanPreferencesKey("call_use_photo")
+        val CALL_DEFAULT_EFFECT = intPreferencesKey("call_default_effect")
+        val CALL_EFFECTS = stringSetPreferencesKey("call_effects")
         val ANIMATION_FPS = intPreferencesKey("animation_fps")
         val REVEAL_ANIMATION = intPreferencesKey("reveal_animation")
         val ANIMATION_SPEED = intPreferencesKey("animation_speed")
@@ -310,6 +319,9 @@ class LauncherPrefs(private val context: Context) {
             magnifyEffect = (prefs[Keys.MAGNIFY_EFFECT] ?: 1).let { if (it in MAGNIFY_EFFECTS.indices) it else 1 },
             searchAutoOpen = prefs[Keys.SEARCH_AUTO_OPEN] ?: true,
             ownPhoneScreen = prefs[Keys.OWN_PHONE_SCREEN] ?: true,
+            callUsePhoto = prefs[Keys.CALL_USE_PHOTO] ?: true,
+            callDefaultEffect = prefs[Keys.CALL_DEFAULT_EFFECT] ?: 0,
+            callEffects = (prefs[Keys.CALL_EFFECTS] ?: emptySet()).mapNotNull { e -> e.split('|').takeIf { it.size == 2 }?.let { (k, v) -> v.toIntOrNull()?.let { k to it } } }.toMap(),
             phoneConfig = com.eversorhn.laun.ui.PhoneConfig(
                 layout = (prefs[Keys.PHONE_LAYOUT] ?: 0).coerceIn(0, 1),
                 keyEffect = (prefs[Keys.PHONE_KEY_EFFECT] ?: 1).coerceIn(0, com.eversorhn.laun.ui.PHONE_KEY_EFFECTS.size - 1),
@@ -503,6 +515,19 @@ class LauncherPrefs(private val context: Context) {
 
     suspend fun setOwnPhoneScreen(on: Boolean) {
         context.dataStore.edit { it[Keys.OWN_PHONE_SCREEN] = on }
+    }
+
+    suspend fun setCallUsePhoto(on: Boolean) { context.dataStore.edit { it[Keys.CALL_USE_PHOTO] = on } }
+
+    suspend fun setCallDefaultEffect(index: Int) { context.dataStore.edit { it[Keys.CALL_DEFAULT_EFFECT] = index } }
+
+    /** [index] null = back to the default effect. */
+    suspend fun setCallEffect(numberKey: String, index: Int?) {
+        context.dataStore.edit { prefs ->
+            val rest = (prefs[Keys.CALL_EFFECTS] ?: emptySet()).filterNot { it.startsWith("$numberKey|") }.toMutableSet()
+            if (index != null) rest += "$numberKey|$index"
+            prefs[Keys.CALL_EFFECTS] = rest
+        }
     }
 
     suspend fun setPhoneConfig(c: com.eversorhn.laun.ui.PhoneConfig) {

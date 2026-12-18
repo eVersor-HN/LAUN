@@ -756,6 +756,12 @@ fun LauncherScreen(
             onDismiss = { phoneApp = null },
             config = settings.phoneConfig,
             onConfigChange = { scope.launch { prefs.setPhoneConfig(it) } },
+            callUsePhoto = settings.callUsePhoto,
+            callDefaultEffect = settings.callDefaultEffect,
+            callEffects = settings.callEffects,
+            onCallUsePhoto = { scope.launch { prefs.setCallUsePhoto(it) } },
+            onCallDefaultEffect = { scope.launch { prefs.setCallDefaultEffect(it) } },
+            onCallEffect = { k, e -> scope.launch { prefs.setCallEffect(k, e) } },
             backdrop = {
                 // The home screen's own background, at full strength (the phone screen dims it itself).
                 if (settings.backgroundAnimation >= 0) {
@@ -914,6 +920,10 @@ fun LauncherScreen(
             onOwnPhoneScreenChange = { scope.launch { prefs.setOwnPhoneScreen(it) } },
             phoneConfig = settings.phoneConfig,
             onPhoneConfigChange = { scope.launch { prefs.setPhoneConfig(it) } },
+            callUsePhoto = settings.callUsePhoto,
+            onCallUsePhotoChange = { scope.launch { prefs.setCallUsePhoto(it) } },
+            callDefaultEffect = settings.callDefaultEffect,
+            onCallDefaultEffectChange = { scope.launch { prefs.setCallDefaultEffect(it) } },
             animationFps = settings.animationFps,
             onAnimationFpsChange = { scope.launch { prefs.setAnimationFps(it) } },
             onIconPackClick = { showGlobalIconPack = true },

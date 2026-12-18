@@ -158,6 +158,10 @@ fun SettingsSheet(
     onOwnPhoneScreenChange: (Boolean) -> Unit,
     phoneConfig: PhoneConfig,
     onPhoneConfigChange: (PhoneConfig) -> Unit,
+    callUsePhoto: Boolean,
+    onCallUsePhotoChange: (Boolean) -> Unit,
+    callDefaultEffect: Int,
+    onCallDefaultEffectChange: (Int) -> Unit,
     animationFps: Int,
     onAnimationFpsChange: (Int) -> Unit,
     onIconPackClick: () -> Unit,
@@ -524,6 +528,7 @@ fun SettingsSheet(
             if (expandedSection == "PHONE") {
                 ToggleRow(label = "OWN PHONE SCREEN", checked = ownPhoneScreen, onCheckedChange = onOwnPhoneScreenChange)
                 if (ownPhoneScreen) PhoneConfigControls(phoneConfig, onPhoneConfigChange)
+                if (ownPhoneScreen) CallScreenControls(callUsePhoto, onCallUsePhotoChange, callDefaultEffect, onCallDefaultEffectChange)
             }
 
             // ---- SYSTEM ----
@@ -958,7 +963,7 @@ private fun PickerRow(label: String, value: String, onClick: () -> Unit) {
 
 /** Bordered, centered, clickable text row — used for the SYSTEM section's FAQ/About/Reset links. */
 @Composable
-private fun LinkRow(text: String, onClick: () -> Unit, topPadding: androidx.compose.ui.unit.Dp = 8.dp) {
+internal fun LinkRow(text: String, onClick: () -> Unit, topPadding: androidx.compose.ui.unit.Dp = 8.dp) {
     Text(
         text = text,
         color = LaunColors.dim,
@@ -1125,10 +1130,10 @@ private val PHONE_KEY_STEPS = listOf(70, 84, 96, 108)
 
 /** A wrapping grid of choice buttons (rows of three) for option lists longer than four. */
 @Composable
-private fun ChoiceGrid(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+internal fun ChoiceGrid(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit, columns: Int = 3) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text(label, color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp)
-        options.withIndex().chunked(3).forEach { row ->
+        options.withIndex().chunked(columns).forEach { row ->
             Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { (i, text) ->
                     val on = i == selected
@@ -1142,7 +1147,7 @@ private fun ChoiceGrid(label: String, options: List<String>, selected: Int, onSe
                         Text(text, color = if (on) LaunColors.bg else LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp, maxLines = 1)
                     }
                 }
-                repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
+                repeat(columns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
             }
         }
     }
@@ -1176,3 +1181,41 @@ internal fun PhoneConfigControls(phoneConfig: PhoneConfig, onPhoneConfigChange: 
 }
 
 private val PHONE_DIM_STEPS = listOf(0, 30, 55, 80)
+
+/**
+ * OWN CALL SCREEN: Launcher as Android's default phone app (needed for its own in-call screen),
+ * plus the call screen's photo / effect defaults.
+ */
+@Composable
+internal fun CallScreenControls(usePhoto: Boolean, onUsePhoto: (Boolean) -> Unit, defaultEffect: Int, onDefaultEffect: (Int) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var isDialer by remember { mutableStateOf(false) }
+    fun refresh() {
+        isDialer = if (android.os.Build.VERSION.SDK_INT >= 29) context.getSystemService(android.app.role.RoleManager::class.java)?.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER) == true
+        else context.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage == context.packageName
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) { refresh() }
+    val notifPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+    val roleLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
+        refresh()
+        if (isDialer && android.os.Build.VERSION.SDK_INT >= 33) notifPerm.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+    Text("CALL SCREEN", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp, modifier = Modifier.padding(top = 12.dp))
+    if (isDialer) {
+        Text("✓ LAUNCHER IS THE PHONE APP — CALLS USE ITS OWN SCREEN", color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 9.sp, letterSpacing = 0.6.sp, modifier = Modifier.padding(top = 6.dp))
+        LinkRow(text = "GIVE PHONE BACK TO THE SYSTEM APP", topPadding = 6.dp, onClick = {
+            runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        })
+    } else {
+        LinkRow(text = "USE OWN CALL SCREEN (MAKE LAUNCHER THE PHONE APP)", topPadding = 6.dp, onClick = {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                context.getSystemService(android.app.role.RoleManager::class.java)?.createRequestRoleIntent(android.app.role.RoleManager.ROLE_DIALER)?.let { roleLauncher.launch(it) }
+            } else {
+                roleLauncher.launch(android.content.Intent(android.telecom.TelecomManager.ACTION_CHANGE_DEFAULT_DIALER).putExtra(android.telecom.TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, context.packageName))
+            }
+        })
+        Text("CALLS THEN RUN THROUGH LAUNCHER, INCLUDING INCOMING AND EMERGENCY CALLS. YOU CAN SWITCH BACK ANY TIME.", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 9.sp, letterSpacing = 0.6.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+    ToggleRow(label = "CONTACT PHOTO WHEN THERE IS ONE", checked = usePhoto, onCheckedChange = onUsePhoto)
+    ChoiceGrid(label = "CALL EFFECT (DEFAULT · LONG-PRESS A CONTACT FOR ITS OWN)", options = CALL_EFFECTS, selected = defaultEffect, onSelect = onDefaultEffect, columns = 4)
+}
