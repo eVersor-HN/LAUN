@@ -98,7 +98,8 @@ class LauncherLiveWallpaper : WallpaperService() {
                 canvas.drawColor(android.graphics.Color.BLACK)
                 // NONE / ANDROID WALLPAPER on the home screen: the calm NEURO LINKS scene instead.
                 val kind = s.backgroundAnimation.takeIf { it in BACKGROUND_ANIMATIONS.indices } ?: 0
-                val tint = s.backgroundColor?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: Color.White
+                val tint = s.backgroundColor?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() }
+                    ?: if (s.nightShift) nightShiftTint(currentHourFraction()) else Color.White
                 val w = holder.surfaceFrame.width().toFloat()
                 val h = holder.surfaceFrame.height().toFloat()
                 val density = Density(applicationContext)
@@ -110,7 +111,7 @@ class LauncherLiveWallpaper : WallpaperService() {
                 if (s.lockScreenLine && getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) {
                     val text = "> " + s.hudCustomText.trim().ifEmpty { "LOCKED" } + if ((elapsedMs / 530).toLong() % 2 == 0L) " █" else "  "
                     linePaint.textSize = 13f * density.density
-                    linePaint.color = (if (tint == Color.White) android.graphics.Color.WHITE else android.graphics.Color.parseColor(s.backgroundColor))
+                    linePaint.color = android.graphics.Color.argb(255, (tint.red * 255).toInt(), (tint.green * 255).toInt(), (tint.blue * 255).toInt())
                     linePaint.alpha = 200
                     canvas.drawText(text, w / 2f, h * 0.62f, linePaint)
                 }

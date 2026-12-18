@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -114,8 +115,19 @@ fun StatusBar(
     showCursor: Boolean,
     /** Own text instead of ACTIVE / STANDBY; empty = those. */
     customText: String = "",
+    /** New notifications show here for a few seconds as "> APP · TITLE". */
+    notifyTicker: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val latest by com.eversorhn.laun.data.Badges.latest.collectAsState(null)
+    var tickerText by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(latest, notifyTicker) {
+        val l = latest
+        if (!notifyTicker || l == null || System.currentTimeMillis() - l.second > TICKER_MS) { tickerText = null; return@LaunchedEffect }
+        tickerText = l.first
+        delay(TICKER_MS - (System.currentTimeMillis() - l.second))
+        tickerText = null
+    }
     val context = LocalContext.current
     var clock by remember { mutableStateOf("00:00:00") }
     var battery by remember { mutableIntStateOf(0) }
@@ -264,7 +276,7 @@ fun StatusBar(
             if (showStatus) {
                 MonoText(">", LaunColors.dim)
                 // Types itself out, terminal-style, whenever it changes.
-                val full = customText.trim().ifEmpty { if (isOpen) "ACTIVE" else "STANDBY" }
+                val full = tickerText ?: customText.trim().ifEmpty { if (isOpen) "ACTIVE" else "STANDBY" }
                 var shown by remember { mutableIntStateOf(full.length) }
                 LaunchedEffect(full) {
                     shown = 0
@@ -287,7 +299,7 @@ fun StatusBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (showBattery) {
-                if (showBatteryPercent) MonoText("$battery%", LaunColors.dim)
+                if (showBatteryPercent) MonoText("$battery%", if (battery <= LOW_BATTERY_PERCENT && !charging) LOW_BATTERY_RED else LaunColors.dim)
                 BatteryGlyph(percent = battery, charging = charging)
             }
             if (showWifi) WifiGlyph(active = wifiConnected)
@@ -296,6 +308,10 @@ fun StatusBar(
         }
     }
 }
+
+private const val LOW_BATTERY_PERCENT = 15
+private const val TICKER_MS = 7000L
+private val LOW_BATTERY_RED = Color(0xFFFF2D3C)
 
 @Composable
 private fun MonoText(text: String, color: Color, modifier: Modifier = Modifier) {
@@ -347,11 +363,19 @@ private fun BatteryGlyph(percent: Int, charging: Boolean) {
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeWidth)
             )
             val innerW = size.width - strokeWidth - 3.dp.toPx()
-            drawRect(
-                color = LaunColors.fg.copy(alpha = fillAlpha),
-                topLeft = Offset(strokeWidth, strokeWidth),
-                size = Size((innerW - strokeWidth * 2) * (percent / 100f), size.height - strokeWidth * 3)
-            )
+            // Four segments instead of a plain bar; at 15 % and below (not charging) it turns red.
+            val low = percent <= LOW_BATTERY_PERCENT && !charging
+            val segColor = if (low) LOW_BATTERY_RED else LaunColors.fg
+            val gap = 1.dp.toPx()
+            val segW = (innerW - strokeWidth * 2 - gap * 3) / 4f
+            val lit = if (percent <= 0) 0 else ((percent + 24) / 25).coerceIn(1, 4)
+            for (k in 0 until 4) {
+                drawRect(
+                    color = if (k < lit) segColor.copy(alpha = fillAlpha) else LaunColors.dim2.copy(alpha = 0.35f),
+                    topLeft = Offset(strokeWidth * 1.5f + k * (segW + gap), strokeWidth * 1.5f),
+                    size = Size(segW - strokeWidth * 0.5f, size.height - strokeWidth * 3)
+                )
+            }
             // terminal nub
             drawRect(
                 color = LaunColors.dim,

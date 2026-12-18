@@ -153,6 +153,14 @@ data class LauncherSettings(
     val hudCustomText: String = "",
     /** Live wallpaper: a terminal line (OWN TEXT or LOCKED) on the lock screen. */
     val lockScreenLine: Boolean = true,
+    /** BOOT: a short "> EXEC APP" flash before an app opens. */
+    val launchEffect: Boolean = true,
+    /** Index into PHONE_KEY_SOUNDS for tile taps and menus; 0 = OFF. */
+    val uiSound: Int = 0,
+    /** NIGHT SHIFT: the background's color follows the time of day (only without an own color). */
+    val nightShift: Boolean = false,
+    /** New notifications run through the status bar as a terminal line (needs notification access). */
+    val notifyTicker: Boolean = true,
     /** Folder tile names by slot index. A folder without one shows "FOLDER" + its first app. */
     val folderNames: Map<Int, String> = emptyMap(),
     /** Double-tap empty home screen to lock — opt-in, needs Launcher's accessibility service. */
@@ -259,6 +267,10 @@ class LauncherPrefs(private val context: Context) {
         val HUD_CUSTOM_TEXT = stringPreferencesKey("hud_custom_text")
         val PHONE_HOLD_RING_DRAIN = booleanPreferencesKey("phone_hold_ring_drain")
         val LOCK_SCREEN_LINE = booleanPreferencesKey("lock_screen_line")
+        val LAUNCH_EFFECT = booleanPreferencesKey("launch_effect")
+        val UI_SOUND = intPreferencesKey("ui_sound")
+        val NIGHT_SHIFT = booleanPreferencesKey("night_shift")
+        val NOTIFY_TICKER = booleanPreferencesKey("notify_ticker")
         val CALL_USE_PHOTO = booleanPreferencesKey("call_use_photo")
         val CALL_DEFAULT_EFFECT = intPreferencesKey("call_default_effect")
         val CALL_EFFECTS = stringSetPreferencesKey("call_effects")
@@ -426,6 +438,10 @@ class LauncherPrefs(private val context: Context) {
             hudShowDate = prefs[Keys.HUD_SHOW_DATE] ?: false,
             hudCustomText = prefs[Keys.HUD_CUSTOM_TEXT].orEmpty(),
             lockScreenLine = prefs[Keys.LOCK_SCREEN_LINE] ?: true,
+            launchEffect = prefs[Keys.LAUNCH_EFFECT] ?: true,
+            uiSound = (prefs[Keys.UI_SOUND] ?: 0).coerceIn(0, com.eversorhn.laun.ui.PHONE_KEY_SOUNDS.size - 1),
+            nightShift = prefs[Keys.NIGHT_SHIFT] ?: false,
+            notifyTicker = prefs[Keys.NOTIFY_TICKER] ?: true,
             doubleTapLock = prefs[Keys.DOUBLE_TAP_LOCK] ?: false,
             notificationDots = prefs[Keys.NOTIFICATION_DOTS] ?: false,
             tileEffects = (prefs[Keys.TILE_EFFECTS] ?: emptySet())
@@ -558,6 +574,11 @@ class LauncherPrefs(private val context: Context) {
             it[Keys.PHONE_QUICK_CALLS] = c.quickCalls.map { (d, n) -> "$d|$n" }.toSet()
         }
     }
+
+    suspend fun setLaunchEffect(on: Boolean) { context.dataStore.edit { it[Keys.LAUNCH_EFFECT] = on } }
+    suspend fun setUiSound(index: Int) { context.dataStore.edit { it[Keys.UI_SOUND] = index } }
+    suspend fun setNightShift(on: Boolean) { context.dataStore.edit { it[Keys.NIGHT_SHIFT] = on } }
+    suspend fun setNotifyTicker(on: Boolean) { context.dataStore.edit { it[Keys.NOTIFY_TICKER] = on } }
 
     suspend fun setLockScreenLine(on: Boolean) { context.dataStore.edit { it[Keys.LOCK_SCREEN_LINE] = on } }
 

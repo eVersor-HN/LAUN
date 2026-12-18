@@ -62,7 +62,16 @@ class LockScreenService : AccessibilityService() {
 class BadgeListenerService : NotificationListenerService() {
     override fun onListenerConnected() = refresh()
     override fun onListenerDisconnected() { Badges.counts.value = emptyMap() }
-    override fun onNotificationPosted(sbn: StatusBarNotification?) = refresh()
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        refresh()
+        // Status bar ticker: the newest real notification as "APP · TITLE".
+        if (sbn == null || sbn.isOngoing || sbn.packageName == packageName) return
+        if (sbn.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0) return
+        val app = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString() }.getOrDefault(sbn.packageName)
+        val title = sbn.notification.extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val line = (if (title.isNotBlank()) "$app · $title" else app).uppercase().replace('\n', ' ')
+        Badges.latest.value = (if (line.length > 30) line.take(29) + "…" else line) to System.currentTimeMillis()
+    }
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
 
     private fun refresh() {
@@ -83,6 +92,8 @@ class BadgeListenerService : NotificationListenerService() {
 object Badges {
     internal val counts = MutableStateFlow<Map<String, Int>>(emptyMap())
     val state: StateFlow<Map<String, Int>> get() = counts
+    /** Newest notification line for the status bar ticker, with its time. */
+    val latest = MutableStateFlow<Pair<String, Long>?>(null)
 }
 
 /** FILL BY MOST USED — usage access (granted by hand in Android settings). */

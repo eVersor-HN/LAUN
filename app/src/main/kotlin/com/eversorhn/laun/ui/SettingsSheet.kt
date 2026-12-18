@@ -47,6 +47,10 @@ import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -139,6 +143,17 @@ fun SettingsSheet(
     hudCustomText: String = "",
     lockScreenLine: Boolean = true,
     onLockScreenLineChange: (Boolean) -> Unit = {},
+    launchEffect: Boolean = true,
+    onLaunchEffectChange: (Boolean) -> Unit = {},
+    uiSound: Int = 0,
+    onUiSoundChange: (Int) -> Unit = {},
+    nightShift: Boolean = false,
+    onNightShiftChange: (Boolean) -> Unit = {},
+    notifyTicker: Boolean = true,
+    onNotifyTickerChange: (Boolean) -> Unit = {},
+    /** The last change can still be undone (for a few seconds). */
+    undoAvailable: Boolean = false,
+    onUndo: () -> Unit = {},
     onHudCustomTextChange: (String) -> Unit = {},
     immersiveEnabled: Boolean,
     onImmersiveEnabledChange: (Boolean) -> Unit,
@@ -231,6 +246,17 @@ fun SettingsSheet(
         }
     }
     fun section(name: String) { expandedSection = if (expandedSection == name) null else name }
+    // PEEK: held down, the whole sheet turns see-through to look at the home screen behind it.
+    var peek by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    val listScroll = rememberScrollState()
+    val headerY = remember { mutableMapOf<String, Int>() }
+    // An opened section scrolls itself to the top, instead of opening somewhere below the fold.
+    androidx.compose.runtime.LaunchedEffect(expandedSection) {
+        val name = expandedSection ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(60)
+        headerY[name]?.let { listScroll.animateScrollTo(it) }
+    }
     fun onAllMargins(v: Int) { onMarginTopChange(v); onMarginBottomChange(v); onMarginStartChange(v); onMarginEndChange(v) }
     // SPEED reads left = slow, right = fast; storage keeps 0 = instant, 100 = slowest.
     val speedLabel = if (animationSpeed == 0) "INSTANT" else "${100 - animationSpeed}"
@@ -272,10 +298,10 @@ fun SettingsSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(),
         shape = androidx.compose.ui.graphics.RectangleShape,
-        containerColor = LaunColors.bg2,
+        containerColor = if (peek) Color.Transparent else LaunColors.bg2,
         contentColor = LaunColors.fg,
         // The grid behind is the live preview — keep it visible instead of dimming it away.
-        scrimColor = Color.Black.copy(alpha = 0.15f),
+        scrimColor = if (peek) Color.Transparent else Color.Black.copy(alpha = 0.15f),
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -318,15 +344,55 @@ fun SettingsSheet(
             return@ModalBottomSheet
         }
 
+        // Fixed head: search, PEEK and UNDO stay in reach while the list scrolls.
+        Column(modifier = Modifier.padding(horizontal = 20.dp).graphicsLayer { alpha = if (peek) 0.35f else 1f }) {
+            // Search + PEEK, and UNDO while the last change can still be taken back.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Row(modifier = Modifier.weight(1f).border(1.dp, LaunColors.border).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("⌕", color = LaunColors.dim, fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (searchQuery.isEmpty()) Text("SEARCH SETTINGS", color = LaunColors.dim2, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp)
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = searchQuery, onValueChange = { searchQuery = it.take(30) }, singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(LaunColors.fg), modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (searchQuery.isNotEmpty()) Text("✕", color = LaunColors.dim, fontSize = 11.sp, modifier = Modifier.clickable { searchQuery = "" }.padding(start = 6.dp))
+                }
+                Text(
+                    "◐ PEEK", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp,
+                    modifier = Modifier.padding(start = 10.dp).pointerInput(Unit) {
+                        awaitEachGesture { awaitFirstDown(); peek = true; waitForUpOrCancellation(); peek = false }
+                    }.padding(vertical = 8.dp, horizontal = 4.dp)
+                )
+            }
+            if (undoAvailable) LinkRow(text = "↶ UNDO LAST CHANGE", onClick = onUndo, topPadding = 8.dp)
+        }
         Column(
             modifier = Modifier
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
-                .verticalScroll(rememberScrollState())
+                .graphicsLayer { alpha = if (peek) 0f else 1f }
+                .verticalScroll(listScroll)
         ) {
+            if (searchQuery.isNotBlank()) {
+                val q = searchQuery.trim().uppercase()
+                val hits = SETTINGS_INDEX.filter { (label, sec) -> label.contains(q) || sec.contains(q) }
+                if (hits.isEmpty()) Text("NOTHING FOUND", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 9.sp, letterSpacing = 1.sp, modifier = Modifier.padding(top = 10.dp))
+                hits.take(12).forEach { (label, sec) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { searchQuery = ""; expandedSection = sec }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(label, color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+                        Text(sec + " ▸", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 9.sp, letterSpacing = 1.sp)
+                    }
+                }
+            }
 
             // ---- TILES: what each tile looks like ----
-            SectionHeader(title = "TILES", expanded = expandedSection == "TILES", onClick = { section("TILES") })
+            SectionHeader(title = "TILES", expanded = expandedSection == "TILES", onClick = { section("TILES") }, onPositioned = { headerY["TILES"] = it })
             if (expandedSection == "TILES") {
                 SegmentedRow(
                     label = "TILE SIZE",
@@ -363,7 +429,7 @@ fun SettingsSheet(
             }
 
             // ---- LAYOUT: where tiles sit ----
-            SectionHeader(title = "LAYOUT", expanded = expandedSection == "LAYOUT", onClick = { section("LAYOUT") })
+            SectionHeader(title = "LAYOUT", expanded = expandedSection == "LAYOUT", onClick = { section("LAYOUT") }, onPositioned = { headerY["LAYOUT"] = it })
             if (expandedSection == "LAYOUT") {
                 PickerRow(label = "PLACEMENT", value = PLACEMENT_OPTIONS[placement], onClick = { showPlacementPicker = true })
                 ToggleRow(label = "LOCK TILES", checked = layoutLocked, onCheckedChange = onLayoutLockedChange)
@@ -404,7 +470,7 @@ fun SettingsSheet(
             }
 
             // ---- STYLE: background and motion ----
-            SectionHeader(title = "STYLE", expanded = expandedSection == "STYLE", onClick = { section("STYLE") })
+            SectionHeader(title = "STYLE", expanded = expandedSection == "STYLE", onClick = { section("STYLE") }, onPositioned = { headerY["STYLE"] = it })
             if (expandedSection == "STYLE") {
                 PickerRow(
                     label = "BACKGROUND",
@@ -468,11 +534,12 @@ fun SettingsSheet(
                     onSelect = { onAnimationFpsChange(FRAME_RATES[it]) },
                     hint = "30 SAVES BATTERY · 90/120 ONLY HELP ON FAST SCREENS"
                 )
+                ToggleRow(label = "NIGHT SHIFT (COLOR FOLLOWS THE TIME OF DAY)", checked = nightShift, onCheckedChange = onNightShiftChange)
                 LockScreenControls(lockScreenLine, onLockScreenLineChange)
             }
 
             // ---- STATUS BAR: tap an item to show or hide it ----
-            SectionHeader(title = "STATUS BAR", expanded = expandedSection == "STATUS BAR", onClick = { section("STATUS BAR") })
+            SectionHeader(title = "STATUS BAR", expanded = expandedSection == "STATUS BAR", onClick = { section("STATUS BAR") }, onPositioned = { headerY["STATUS BAR"] = it })
             if (expandedSection == "STATUS BAR") {
                 ToggleRow(label = "SHOW STATUS BAR", checked = hudVisible, onCheckedChange = onHudVisibleChange)
                 if (hudVisible) {
@@ -490,6 +557,7 @@ fun SettingsSheet(
                     }
                     ChipGrid(items = chips, disabled = buildSet { if (!hudShowBattery) add("BATTERY %"); if (!hudShowClock) add("MILLISECONDS") })
                     StatusTextField(hudCustomText, onHudCustomTextChange)
+                    ToggleRow(label = "NOTIFICATIONS AS TICKER", checked = notifyTicker, onCheckedChange = onNotifyTickerChange)
                 }
                 Text(
                     text = "TAP AN ITEM TO SHOW OR HIDE IT · ON THE HOME SCREEN, TAP THE CLOCK FOR ALARMS AND THE BATTERY FOR BATTERY SETTINGS",
@@ -502,7 +570,7 @@ fun SettingsSheet(
             }
 
             // ---- CONTROLS: how touch, search and gestures behave ----
-            SectionHeader(title = "CONTROLS", expanded = expandedSection == "CONTROLS", onClick = { section("CONTROLS") })
+            SectionHeader(title = "CONTROLS", expanded = expandedSection == "CONTROLS", onClick = { section("CONTROLS") }, onPositioned = { headerY["CONTROLS"] = it })
             if (expandedSection == "CONTROLS") {
                 SegmentedRow(
                     label = "MAGNIFY UNDER FINGER",
@@ -523,6 +591,8 @@ fun SettingsSheet(
                 ToggleRow(label = "DOUBLE TAP TO LOCK", checked = doubleTapLock, onCheckedChange = onDoubleTapLockChange)
                 ToggleRow(label = "ALWAYS SHOW GRID", checked = alwaysShowGrid, onCheckedChange = onAlwaysShowGridChange)
                 ToggleRow(label = "NOTIFICATION DOTS", checked = notificationDots, onCheckedChange = onNotificationDotsChange)
+                ToggleRow(label = "BOOT EFFECT WHEN OPENING AN APP", checked = launchEffect, onCheckedChange = onLaunchEffectChange)
+                UiSoundGrid(uiSound, onUiSoundChange)
                 if (advanced) {
                     DelaySlider("TILE MENU DELAY", colorMenuDelayMs, onColorMenuDelayMsChange, "colorMenuDelay")
                     DelaySlider("SETTINGS DELAY", mainMenuDelayMs, onMainMenuDelayMsChange, "mainMenuDelay")
@@ -530,7 +600,7 @@ fun SettingsSheet(
             }
 
             // ---- PHONE: Launcher's own phone screen ----
-            SectionHeader(title = "PHONE", expanded = expandedSection == "PHONE", onClick = { section("PHONE") })
+            SectionHeader(title = "PHONE", expanded = expandedSection == "PHONE", onClick = { section("PHONE") }, onPositioned = { headerY["PHONE"] = it })
             if (expandedSection == "PHONE") {
                 ToggleRow(label = "OWN PHONE SCREEN", checked = ownPhoneScreen, onCheckedChange = onOwnPhoneScreenChange)
                 if (ownPhoneScreen) PhoneConfigControls(phoneConfig, onPhoneConfigChange)
@@ -538,7 +608,7 @@ fun SettingsSheet(
             }
 
             // ---- SYSTEM ----
-            SectionHeader(title = "SYSTEM", expanded = expandedSection == "SYSTEM", onClick = { section("SYSTEM") })
+            SectionHeader(title = "SYSTEM", expanded = expandedSection == "SYSTEM", onClick = { section("SYSTEM") }, onPositioned = { headerY["SYSTEM"] = it })
             if (expandedSection == "SYSTEM") {
                 if (!isDefaultLauncher) LinkRow(text = "SET AS DEFAULT LAUNCHER", onClick = onSetDefaultLauncher, topPadding = 0.dp)
                 ToggleRow(label = "FULLSCREEN MODE", checked = immersiveEnabled, onCheckedChange = onImmersiveEnabledChange)
@@ -1016,9 +1086,10 @@ private fun SectionHeader(
     title: String,
     expanded: Boolean,
     onClick: () -> Unit,
-    topPadding: androidx.compose.ui.unit.Dp = 18.dp
+    topPadding: androidx.compose.ui.unit.Dp = 18.dp,
+    onPositioned: (Int) -> Unit = {}
 ) {
-    Column(modifier = Modifier.padding(top = topPadding, bottom = 10.dp).clickable(onClick = onClick)) {
+    Column(modifier = Modifier.onGloballyPositioned { onPositioned(it.positionInParent().y.toInt()) }.padding(top = topPadding, bottom = 10.dp).clickable(onClick = onClick)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1210,6 +1281,35 @@ private fun LockScreenControls(line: Boolean, onLine: (Boolean) -> Unit) {
     })
     ToggleRow(label = "TERMINAL LINE ON THE LOCK SCREEN", checked = line, onCheckedChange = onLine)
 }
+
+/** UI SOUND: the phone key sounds, also for tile taps, folders and the menu — each plays when picked. */
+@Composable
+private fun UiSoundGrid(selected: Int, onSelect: (Int) -> Unit) {
+    val tones = remember { KeyTones() }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { tones.release() } }
+    ChoiceGrid(label = "UI SOUND (TILES, FOLDERS, MENU)", options = PHONE_KEY_SOUNDS, selected = selected, onSelect = { onSelect(it); tones.play(it, '5') })
+}
+
+/** Every searchable setting and the section it lives in. */
+private val SETTINGS_INDEX = listOf(
+    "TILE SIZE" to "TILES", "TEXT SIZE" to "TILES", "APP ICONS INSTEAD OF NAME" to "TILES", "ICON SIZE" to "TILES", "ICON PACK" to "TILES",
+    "TILE CODES" to "TILES", "HIDE EMPTY TILES" to "TILES", "TILE COUNT" to "TILES",
+    "PLACEMENT · GRID · SNAP · FREEFORM" to "LAYOUT", "LOCK TILES" to "LAYOUT", "SPACING" to "LAYOUT", "SCREEN EDGE · MARGINS" to "LAYOUT",
+    "FILL EMPTY TILES WITH APPS" to "LAYOUT", "FILL BY MOST USED" to "LAYOUT",
+    "BACKGROUND · WALLPAPER" to "STYLE", "BACKGROUND COLOR" to "STYLE", "BACKGROUND VISIBILITY" to "STYLE", "BACKGROUND BRIGHTNESS" to "STYLE",
+    "TILE REVEAL ANIMATION" to "STYLE", "ANIMATION SPEED" to "STYLE", "FRAME RATE · HZ" to "STYLE", "NIGHT SHIFT" to "STYLE",
+    "LOCK SCREEN · LIVE WALLPAPER" to "STYLE",
+    "SHOW STATUS BAR" to "STATUS BAR", "CLOCK · DATE · MILLISECONDS" to "STATUS BAR", "BATTERY · BATTERY %" to "STATUS BAR",
+    "SIGNAL · WIFI · BLUETOOTH" to "STATUS BAR", "STANDBY / ACTIVE · CURSOR" to "STATUS BAR", "OWN TEXT" to "STATUS BAR",
+    "NOTIFICATIONS AS TICKER" to "STATUS BAR",
+    "MAGNIFY UNDER FINGER" to "CONTROLS", "MAGNIFY EFFECT" to "CONTROLS", "SEARCH: OPEN UNIQUE MATCH" to "CONTROLS",
+    "DOUBLE TAP TO LOCK" to "CONTROLS", "ALWAYS SHOW GRID" to "CONTROLS", "NOTIFICATION DOTS" to "CONTROLS",
+    "BOOT EFFECT WHEN OPENING AN APP" to "CONTROLS", "UI SOUND · CLICK SOUNDS" to "CONTROLS", "TILE MENU DELAY · SETTINGS DELAY" to "CONTROLS",
+    "OWN PHONE SCREEN · DIALER" to "PHONE", "PHONE COLOR · KEYPAD · KEY SIZE" to "PHONE", "KEY EFFECT · KEY SOUND" to "PHONE",
+    "QUICK CALL RING" to "PHONE", "CALL SCREEN · CALL EFFECT · PHOTO" to "PHONE",
+    "SET AS DEFAULT LAUNCHER" to "SYSTEM", "FULLSCREEN MODE · ANDROID STATUS BAR" to "SYSTEM", "EXPORT LAYOUT · BACKUP" to "SYSTEM",
+    "IMPORT LAYOUT · RESTORE" to "SYSTEM", "FAQ · ABOUT" to "SYSTEM"
+)
 
 /** OWN TEXT: typed into the status bar instead of STANDBY / ACTIVE (types itself out there). */
 @Composable

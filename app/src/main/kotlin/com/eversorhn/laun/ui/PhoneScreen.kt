@@ -578,7 +578,7 @@ private fun HexKey(
  * square-wave chirp per key, GLITCH = a bit-crushed digital burst. Played at MEDIA volume, so they
  * are heard in silent / vibrate mode too (the user picked them explicitly); media volume 0 mutes them.
  */
-private class KeyTones {
+internal class KeyTones {
     private val rate = 22050
     private val cache = HashMap<String, ShortArray>()
     private var track: android.media.AudioTrack? = null

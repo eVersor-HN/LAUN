@@ -21,6 +21,16 @@ FIXED
 
 NEW
 
+- Settings: SEARCH (type a word, tap the hit, its section opens), PEEK (hold to see the home screen
+  through the panel), UNDO LAST CHANGE (for 5 seconds after a change), and an opened section scrolls
+  itself to the top.
+- BOOT effect: opening an app first flashes a hex ring in the tile's color with "> EXEC NAME"
+  (CONTROLS, on by default, 0.28 s).
+- UI SOUND: the phone key sounds also for tile taps, folders and the menu — each plays when picked.
+- Status bar: battery as four segments, red at 15 % and below; NOTIFICATIONS AS TICKER shows a new
+  notification for 7 seconds as "> APP · TITLE" (needs notification access).
+- NIGHT SHIFT (STYLE): the background color follows the time of day — blue night, cyan dawn, white
+  day, amber and neon pink in the evening. Also on the lock screen.
 - Quick calls: hold a digit 1–9 on the keypad for 2 seconds to call — a ring around the key fills up
   (or drains, your choice) and counts the seconds. Keys call your favorites in order, or whoever
   you give the key (long-press a contact → QUICK CALL KEY); holding an empty key asks for a contact.

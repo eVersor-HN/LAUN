@@ -332,8 +332,22 @@ fun LauncherScreen(
         pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:1")), 0)
             .map { it.activityInfo.packageName }.toSet()
     }
+    // UI SOUND for tile taps / menus, from the same synthesized set as the phone keys.
+    val uiTones = remember { KeyTones() }
+    DisposableEffect(Unit) { onDispose { uiTones.release() } }
+    fun uiClick(ch: Char = '5') { if (settings.uiSound > 0) uiTones.play(settings.uiSound, ch) }
+    // BOOT launch effect: the app waiting for its flash to finish.
+    var launching by remember { mutableStateOf<Pair<com.eversorhn.laun.data.AppInfo, Color>?>(null) }
+    // UNDO in Settings: the state from before the latest burst of changes, offered until 5 s of quiet.
+    var undoSnapshot by remember { mutableStateOf<String?>(null) }
+    var stableSnapshot by remember { mutableStateOf<String?>(null) }
     fun openApp(app: com.eversorhn.laun.data.AppInfo) {
-        if (settings.ownPhoneScreen && app.realPackage in dialerPackages) phoneApp = app else repository.launch(app)
+        uiClick()
+        if (settings.ownPhoneScreen && app.realPackage in dialerPackages) phoneApp = app
+        else if (settings.launchEffect) {
+            val col = settings.tileColors[app.packageName]?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: LaunColors.fg
+            launching = app to col
+        } else repository.launch(app)
     }
     val (liveTouchMagnify, setLiveTouchMagnify) = rememberLiveSetting(settings.touchMagnifyPercent) { prefs.setTouchMagnifyPercent(it) }
     val (liveLabelSize, setLiveLabelSize) = rememberLiveSetting(settings.labelSizePercent) { prefs.setLabelSizePercent(it) }
@@ -485,7 +499,7 @@ fun LauncherScreen(
         if (settings.backgroundAnimation >= 0) {
             val wallpaperTint = settings.backgroundColor
                 ?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() }
-                ?: Color.White
+                ?: if (settings.nightShift) rememberNightShiftTint() else Color.White
             AnimatedWallpaper(
                 kind = settings.backgroundAnimation,
                 opacity = backgroundOpacityFraction,
@@ -558,7 +572,7 @@ fun LauncherScreen(
                 colorPickerAnchor = pos
             },
             // Settings opens over the live grid, so every change is visible as it happens.
-            onLongPressBackground = { showSettings = true; manualOpen = true },
+            onLongPressBackground = { uiClick('#'); showSettings = true; manualOpen = true },
             onSwipeUpBackground = { showAppSearch = true },
             onSwipeDownBackground = { expandNotifications(context) },
             doubleTapEnabled = settings.doubleTapLock,
@@ -573,7 +587,7 @@ fun LauncherScreen(
                 manualOpen = false
                 openApp(app)
             },
-            onOpenFolder = { slotIndex, _ -> folderSlot = slotIndex },
+            onOpenFolder = { slotIndex, _ -> uiClick('*'); folderSlot = slotIndex },
             onReorderSlots = { from, to ->
                 // `to` is normally within the current COUNT-sized visible grid — a plain swap.
                 // With free tile placement on, HexGrid can also offer a cell beyond COUNT as a
@@ -626,12 +640,16 @@ fun LauncherScreen(
                 showBluetooth = settings.hudShowBluetooth,
                 showCursor = settings.hudShowCursor,
                 customText = settings.hudCustomText,
+                notifyTicker = settings.notifyTicker,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
                     .then(if (!settings.immersiveEnabled) Modifier.systemBarsPadding() else Modifier)
                     .padding(horizontal = 20.dp, vertical = 20.dp)
             )
+        }
+        launching?.let { (app, col) ->
+            LaunchFlash(app.label, col) { repository.launch(app); launching = null }
         }
     }
 
@@ -833,6 +851,13 @@ fun LauncherScreen(
     }
 
     if (showSettings) {
+        LaunchedEffect(Unit) { stableSnapshot = prefs.exportJson(); undoSnapshot = null }
+        LaunchedEffect(settings) {
+            val stable = stableSnapshot ?: return@LaunchedEffect
+            if (undoSnapshot == null && prefs.exportJson() != stable) undoSnapshot = stable
+            kotlinx.coroutines.delay(5000)
+            stableSnapshot = prefs.exportJson(); undoSnapshot = null
+        }
         val emptyMain = (mainSlotIndices ?: (0 until liveHexCount).toList()).filter { slotContents[it].isNullOrEmpty() }
         SettingsSheet(
             hexSizeDp = liveHexSizeDp,
@@ -902,6 +927,25 @@ fun LauncherScreen(
             hudCustomText = settings.hudCustomText,
             lockScreenLine = settings.lockScreenLine,
             onLockScreenLineChange = { scope.launch { prefs.setLockScreenLine(it) } },
+            launchEffect = settings.launchEffect,
+            onLaunchEffectChange = { scope.launch { prefs.setLaunchEffect(it) } },
+            uiSound = settings.uiSound,
+            onUiSoundChange = { scope.launch { prefs.setUiSound(it) } },
+            nightShift = settings.nightShift,
+            onNightShiftChange = { scope.launch { prefs.setNightShift(it) } },
+            notifyTicker = settings.notifyTicker,
+            onNotifyTickerChange = { on ->
+                scope.launch { prefs.setNotifyTicker(on) }
+                if (on && !com.eversorhn.laun.data.BadgeListenerService.isEnabled(context)) {
+                    runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+            },
+            undoAvailable = undoSnapshot != null,
+            onUndo = {
+                val snap = undoSnapshot ?: return@SettingsSheet
+                undoSnapshot = null
+                scope.launch { prefs.importJson(snap); stableSnapshot = snap }
+            },
             onHudCustomTextChange = { scope.launch { prefs.setHudCustomText(it) } },
             immersiveEnabled = settings.immersiveEnabled,
             onImmersiveEnabledChange = {

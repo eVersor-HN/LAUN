@@ -157,6 +157,33 @@ fun AnimatedWallpaper(
     }
 }
 
+/** NIGHT SHIFT keyframes (hour → color), blended smoothly in between. */
+private val NIGHT_SHIFT_KEYS = listOf(
+    0f to Color(0xFF3D7DFF), 5f to Color(0xFF3D7DFF), 7f to Color(0xFF00E5FF), 10f to Color.White,
+    16f to Color.White, 18.5f to Color(0xFFFFB020), 20.5f to Color(0xFFFF2FB0), 22.5f to Color(0xFFA855F7), 24f to Color(0xFF3D7DFF)
+)
+
+/** The background color for this time of day: blue night, cyan dawn, white day, amber → neon pink evening. */
+internal fun nightShiftTint(hour: Float): Color {
+    val h = ((hour % 24f) + 24f) % 24f
+    val i = NIGHT_SHIFT_KEYS.indexOfLast { it.first <= h }.coerceIn(0, NIGHT_SHIFT_KEYS.size - 2)
+    val (h0, c0) = NIGHT_SHIFT_KEYS[i]; val (h1, c1) = NIGHT_SHIFT_KEYS[i + 1]
+    return androidx.compose.ui.graphics.lerp(c0, c1, ((h - h0) / (h1 - h0)).coerceIn(0f, 1f))
+}
+
+internal fun currentHourFraction(): Float {
+    val c = java.util.Calendar.getInstance()
+    return c.get(java.util.Calendar.HOUR_OF_DAY) + c.get(java.util.Calendar.MINUTE) / 60f
+}
+
+/** [nightShiftTint] for now, refreshed every minute. */
+@Composable
+internal fun rememberNightShiftTint(): Color {
+    var tint by remember { androidx.compose.runtime.mutableStateOf(nightShiftTint(currentHourFraction())) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); tint = nightShiftTint(currentHourFraction()) } }
+    return tint
+}
+
 /** One frame of background [kind] — shared by the home screen and the live wallpaper (lock screen). */
 internal fun DrawScope.drawBackgroundScene(kind: Int, state: BackgroundState, timeMs: Float, intensity: Float, sizeScale: Float, tint: Color, textMeasurer: TextMeasurer) {
         val fx = state.fx
