@@ -242,6 +242,8 @@ class LauncherPrefs(private val context: Context) {
         val PHONE_HAPTICS = booleanPreferencesKey("phone_haptics")
         val PHONE_KEY_SOUND = intPreferencesKey("phone_key_sound")
         val PHONE_START_TAB = intPreferencesKey("phone_start_tab")
+        val PHONE_BACKGROUND = booleanPreferencesKey("phone_background")
+        val PHONE_DIM = intPreferencesKey("phone_dim")
         val ANIMATION_FPS = intPreferencesKey("animation_fps")
         val REVEAL_ANIMATION = intPreferencesKey("reveal_animation")
         val ANIMATION_SPEED = intPreferencesKey("animation_speed")
@@ -314,7 +316,9 @@ class LauncherPrefs(private val context: Context) {
                 showLetters = prefs[Keys.PHONE_LETTERS] ?: true,
                 haptics = prefs[Keys.PHONE_HAPTICS] ?: true,
                 keySound = (prefs[Keys.PHONE_KEY_SOUND] ?: 0).coerceIn(0, com.eversorhn.laun.ui.PHONE_KEY_SOUNDS.size - 1),
-                startTab = (prefs[Keys.PHONE_START_TAB] ?: 0).coerceIn(0, 3)
+                startTab = (prefs[Keys.PHONE_START_TAB] ?: 0).coerceIn(0, 3),
+                showBackground = prefs[Keys.PHONE_BACKGROUND] ?: true,
+                dimPercent = (prefs[Keys.PHONE_DIM] ?: 55).coerceIn(0, 90)
             ),
             animationFps = (prefs[Keys.ANIMATION_FPS] ?: 60).let { if (it in FRAME_RATES) it else 60 },
             revealAnimation = (prefs[Keys.REVEAL_ANIMATION] ?: 0).let {
@@ -508,6 +512,8 @@ class LauncherPrefs(private val context: Context) {
             it[Keys.PHONE_HAPTICS] = c.haptics
             it[Keys.PHONE_KEY_SOUND] = c.keySound
             it[Keys.PHONE_START_TAB] = c.startTab
+            it[Keys.PHONE_BACKGROUND] = c.showBackground
+            it[Keys.PHONE_DIM] = c.dimPercent
         }
     }
 

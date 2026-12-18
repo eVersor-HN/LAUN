@@ -13,6 +13,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,9 +88,13 @@ fun PhoneScreen(
     accent: Color,
     onOpenSystemPhone: () -> Unit,
     onDismiss: () -> Unit,
-    config: PhoneConfig = PhoneConfig()
+    config: PhoneConfig = PhoneConfig(),
+    onConfigChange: (PhoneConfig) -> Unit = {},
+    /** The launcher's own background (animated scene or wallpaper), drawn behind everything. */
+    backdrop: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
+    var showConfig by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = config.startTab.coerceIn(0, 3)) { PHONE_TABS.size }
     var number by remember { mutableStateOf("") }
@@ -122,16 +127,27 @@ fun PhoneScreen(
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         HideSystemBarsWhileShown(immersiveEnabled)
+        Box(modifier = Modifier.fillMaxSize().background(LaunColors.bg)) {
+        // Same background as the home screen, darkened so keys and names stay readable.
+        if (config.showBackground) {
+            backdrop()
+            Box(modifier = Modifier.fillMaxSize().background(LaunColors.bg.copy(alpha = config.dimPercent / 100f)))
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(LaunColors.bg)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            // Closed with the back gesture / home; no buttons up here.
-            Text("PHONE", color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 11.sp, letterSpacing = 3.sp, modifier = Modifier.padding(top = 6.dp))
+            // Closed with the back gesture / home. Only a quiet gear for the phone screen's options.
+            Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("PHONE", color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 11.sp, letterSpacing = 3.sp, modifier = Modifier.weight(1f))
+                Text(
+                    "⚙", color = LaunColors.dim, fontSize = 16.sp,
+                    modifier = Modifier.clickable { showConfig = !showConfig }.padding(horizontal = 6.dp)
+                )
+            }
             SegmentedRow(label = "", options = PHONE_TABS, selected = pager.currentPage, onSelect = { scope.launch { pager.animateScrollToPage(it) } })
 
             // Swipe left / right between the four tabs.
@@ -196,6 +212,29 @@ fun PhoneScreen(
             }
             }
         }
+        // Options panel behind the gear: every phone-screen setting, applied live.
+        if (showConfig) {
+            Box(modifier = Modifier.fillMaxSize().background(LaunColors.bg.copy(alpha = 0.6f)).clickable { showConfig = false })
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .background(LaunColors.bg2)
+                    .border(1.dp, LaunColors.border)
+                    .clickable(enabled = false) {}
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                    .height(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.62f)
+                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("PHONE OPTIONS", color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.weight(1f))
+                    Text("DONE", color = LaunColors.fg, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp, modifier = Modifier.clickable { showConfig = false }.padding(6.dp))
+                }
+                PhoneConfigControls(config, onConfigChange)
+            }
+        }
+        }
     }
 }
 
@@ -212,7 +251,11 @@ data class PhoneConfig(
     /** Index into [PHONE_KEY_SOUNDS]. */
     val keySound: Int = 0,
     /** Tab shown first: KEYPAD, FAVORITES, RECENTS, CONTACTS. */
-    val startTab: Int = 0
+    val startTab: Int = 0,
+    /** Show the launcher's own background behind the phone screen. */
+    val showBackground: Boolean = true,
+    /** How much it is darkened for readability, percent. */
+    val dimPercent: Int = 55
 )
 
 val PHONE_KEY_EFFECTS = listOf("NONE", "GLOW", "RIPPLE", "PULSE", "SPARKS", "FLASH")

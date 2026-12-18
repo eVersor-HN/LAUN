@@ -522,15 +522,7 @@ fun SettingsSheet(
             SectionHeader(title = "PHONE", expanded = expandedSection == "PHONE", onClick = { section("PHONE") })
             if (expandedSection == "PHONE") {
                 ToggleRow(label = "OWN PHONE SCREEN", checked = ownPhoneScreen, onCheckedChange = onOwnPhoneScreenChange)
-                if (ownPhoneScreen) {
-                    SegmentedRow(label = "KEYPAD", options = PHONE_LAYOUTS, selected = phoneConfig.layout, onSelect = { onPhoneConfigChange(phoneConfig.copy(layout = it)) })
-                    SegmentedRow(label = "KEY SIZE", options = listOf("S", "M", "L", "XL"), selected = PHONE_KEY_STEPS.indexOf(phoneConfig.keySizeDp), onSelect = { onPhoneConfigChange(phoneConfig.copy(keySizeDp = PHONE_KEY_STEPS[it])) })
-                    ChoiceGrid(label = "KEY EFFECT", options = PHONE_KEY_EFFECTS, selected = phoneConfig.keyEffect, onSelect = { onPhoneConfigChange(phoneConfig.copy(keyEffect = it)) })
-                    SegmentedRow(label = "KEY SOUND", options = PHONE_KEY_SOUNDS, selected = phoneConfig.keySound, onSelect = { onPhoneConfigChange(phoneConfig.copy(keySound = it)) })
-                    SegmentedRow(label = "OPENS ON", options = PHONE_START_TABS, selected = phoneConfig.startTab, onSelect = { onPhoneConfigChange(phoneConfig.copy(startTab = it)) })
-                    ToggleRow(label = "LETTERS ON KEYS", checked = phoneConfig.showLetters, onCheckedChange = { onPhoneConfigChange(phoneConfig.copy(showLetters = it)) })
-                    ToggleRow(label = "VIBRATE ON KEYS", checked = phoneConfig.haptics, onCheckedChange = { onPhoneConfigChange(phoneConfig.copy(haptics = it)) })
-                }
+                if (ownPhoneScreen) PhoneConfigControls(phoneConfig, onPhoneConfigChange)
             }
 
             // ---- SYSTEM ----
@@ -1128,7 +1120,7 @@ private fun ChipGrid(items: List<Triple<String, Boolean, (Boolean) -> Unit>>, di
     }
 }
 
-private val PHONE_KEY_STEPS = listOf(68, 78, 88, 100)
+private val PHONE_KEY_STEPS = listOf(70, 84, 96, 108)
 
 /** A wrapping grid of choice buttons (rows of three) for option lists longer than four. */
 @Composable
@@ -1154,3 +1146,21 @@ private fun ChoiceGrid(label: String, options: List<String>, selected: Int, onSe
         }
     }
 }
+
+/** Every PHONE screen option — shown in Settings → PHONE and behind the gear on the phone screen. */
+@Composable
+internal fun PhoneConfigControls(phoneConfig: PhoneConfig, onPhoneConfigChange: (PhoneConfig) -> Unit) {
+    SegmentedRow(label = "KEYPAD", options = PHONE_LAYOUTS, selected = phoneConfig.layout, onSelect = { onPhoneConfigChange(phoneConfig.copy(layout = it)) })
+    SegmentedRow(label = "KEY SIZE", options = listOf("S", "M", "L", "XL"), selected = PHONE_KEY_STEPS.indexOf(phoneConfig.keySizeDp), onSelect = { onPhoneConfigChange(phoneConfig.copy(keySizeDp = PHONE_KEY_STEPS[it])) })
+    ChoiceGrid(label = "KEY EFFECT", options = PHONE_KEY_EFFECTS, selected = phoneConfig.keyEffect, onSelect = { onPhoneConfigChange(phoneConfig.copy(keyEffect = it)) })
+    SegmentedRow(label = "KEY SOUND", options = PHONE_KEY_SOUNDS, selected = phoneConfig.keySound, onSelect = { onPhoneConfigChange(phoneConfig.copy(keySound = it)) })
+    SegmentedRow(label = "OPENS ON", options = PHONE_START_TABS, selected = phoneConfig.startTab, onSelect = { onPhoneConfigChange(phoneConfig.copy(startTab = it)) })
+    ToggleRow(label = "LAUNCHER BACKGROUND", checked = phoneConfig.showBackground, onCheckedChange = { onPhoneConfigChange(phoneConfig.copy(showBackground = it)) })
+    if (phoneConfig.showBackground) {
+        SegmentedRow(label = "BACKGROUND DIM", options = listOf("NONE", "LOW", "MID", "HIGH"), selected = PHONE_DIM_STEPS.indexOf(phoneConfig.dimPercent), onSelect = { onPhoneConfigChange(phoneConfig.copy(dimPercent = PHONE_DIM_STEPS[it])) })
+    }
+    ToggleRow(label = "LETTERS ON KEYS", checked = phoneConfig.showLetters, onCheckedChange = { onPhoneConfigChange(phoneConfig.copy(showLetters = it)) })
+    ToggleRow(label = "VIBRATE ON KEYS", checked = phoneConfig.haptics, onCheckedChange = { onPhoneConfigChange(phoneConfig.copy(haptics = it)) })
+}
+
+private val PHONE_DIM_STEPS = listOf(0, 30, 55, 80)

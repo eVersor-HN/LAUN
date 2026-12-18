@@ -754,7 +754,24 @@ fun LauncherScreen(
             accent = settings.tileColors[app.packageName]?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: LaunColors.fg,
             onOpenSystemPhone = { repository.launch(app) },
             onDismiss = { phoneApp = null },
-            config = settings.phoneConfig
+            config = settings.phoneConfig,
+            onConfigChange = { scope.launch { prefs.setPhoneConfig(it) } },
+            backdrop = {
+                // The home screen's own background, at full strength (the phone screen dims it itself).
+                if (settings.backgroundAnimation >= 0) {
+                    AnimatedWallpaper(
+                        kind = settings.backgroundAnimation,
+                        opacity = liveBackgroundOpacity / 100f,
+                        intensity = liveBackgroundIntensity / 100f,
+                        sizeScale = liveBackgroundEffectSize / 100f,
+                        tint = settings.backgroundColor?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: Color.White,
+                        maxFps = settings.animationFps,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else wallpaperBitmap?.let { wp ->
+                    Image(bitmap = wp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().alpha(liveBackgroundOpacity / 100f))
+                }
+            }
         )
     }
 
