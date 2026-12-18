@@ -641,6 +641,7 @@ fun LauncherScreen(
                 showCursor = settings.hudShowCursor,
                 customText = settings.hudCustomText,
                 notifyTicker = settings.notifyTicker,
+                scale = settings.hudScalePercent / 100f,
                 tint = settings.hudColor?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() },
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -936,6 +937,8 @@ fun LauncherScreen(
             onNightShiftChange = { scope.launch { prefs.setNightShift(it) } },
             notifyTicker = settings.notifyTicker,
             hudColor = settings.hudColor,
+            hudScalePercent = settings.hudScalePercent,
+            onHudScaleChange = { scope.launch { prefs.setHudScale(it) } },
             onHudColorChange = { scope.launch { prefs.setHudColor(it) } },
             onNotifyTickerChange = { on ->
                 scope.launch { prefs.setNotifyTicker(on) }

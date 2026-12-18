@@ -163,6 +163,8 @@ data class LauncherSettings(
     val notifyTicker: Boolean = true,
     /** Status bar color (#RRGGBB); null = white. */
     val hudColor: String? = null,
+    /** Status bar size in percent: 100 (default) up to 160. */
+    val hudScalePercent: Int = 100,
     /** Folder tile names by slot index. A folder without one shows "FOLDER" + its first app. */
     val folderNames: Map<Int, String> = emptyMap(),
     /** Double-tap empty home screen to lock — opt-in, needs Launcher's accessibility service. */
@@ -280,6 +282,7 @@ class LauncherPrefs(private val context: Context) {
         val NIGHT_SHIFT = booleanPreferencesKey("night_shift")
         val NOTIFY_TICKER = booleanPreferencesKey("notify_ticker")
         val HUD_COLOR = stringPreferencesKey("hud_color")
+        val HUD_SCALE = intPreferencesKey("hud_scale")
         val CALL_USE_PHOTO = booleanPreferencesKey("call_use_photo")
         val CALL_DEFAULT_EFFECT = intPreferencesKey("call_default_effect")
         val CALL_EFFECTS = stringSetPreferencesKey("call_effects")
@@ -452,6 +455,7 @@ class LauncherPrefs(private val context: Context) {
             nightShift = prefs[Keys.NIGHT_SHIFT] ?: false,
             notifyTicker = prefs[Keys.NOTIFY_TICKER] ?: true,
             hudColor = prefs[Keys.HUD_COLOR]?.takeIf { it.startsWith("#") },
+            hudScalePercent = (prefs[Keys.HUD_SCALE] ?: 100).coerceIn(100, 160),
             doubleTapLock = prefs[Keys.DOUBLE_TAP_LOCK] ?: false,
             notificationDots = prefs[Keys.NOTIFICATION_DOTS] ?: false,
             tileEffects = (prefs[Keys.TILE_EFFECTS] ?: emptySet())
@@ -588,6 +592,7 @@ class LauncherPrefs(private val context: Context) {
     suspend fun setLaunchEffect(on: Boolean) { context.dataStore.edit { it[Keys.LAUNCH_EFFECT] = on } }
     suspend fun setUiSound(index: Int) { context.dataStore.edit { it[Keys.UI_SOUND] = index } }
     suspend fun setNightShift(on: Boolean) { context.dataStore.edit { it[Keys.NIGHT_SHIFT] = on } }
+    suspend fun setHudScale(percent: Int) { context.dataStore.edit { it[Keys.HUD_SCALE] = percent.coerceIn(100, 160) } }
     suspend fun setHudColor(hex: String?) { context.dataStore.edit { if (hex == null) it.remove(Keys.HUD_COLOR) else it[Keys.HUD_COLOR] = hex } }
     suspend fun setNotifyTicker(on: Boolean) { context.dataStore.edit { it[Keys.NOTIFY_TICKER] = on } }
 

@@ -34,6 +34,7 @@ NEW
 - 4 more keypad layouts, packed tight: TIGHT (hairline gaps, biggest keys), HIVE (interlocking,
   biggest keys), RIGHT THUMB and LEFT THUMB (leaning along the thumb's arc, on its side).
 - STATUS BAR COLOR: the whole status bar in any of 20 colors.
+- STATUS BAR SIZE: 100 / 120 / 140 / 160 % — text, icons and height grow together.
 - Settings: SEARCH (type a word, tap the hit, its section opens), PEEK (hold to see the home screen
   through the panel), UNDO LAST CHANGE (for 5 seconds after a change), and an opened section scrolls
   itself to the top.

@@ -121,6 +121,8 @@ fun StatusBar(
     notifyTicker: Boolean = false,
     /** Color for the whole bar (text and glyphs); null = white. */
     tint: Color? = null,
+    /** 1..1.6 — size of the whole bar. */
+    scale: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     val latest by com.eversorhn.laun.data.Badges.latest.collectAsState(null)
@@ -261,8 +263,15 @@ fun StatusBar(
 
     // A Box with per-child alignment anchors — clock pinned left, status truly centered on the
     // full width, battery/signal pinned right — regardless of how wide any of them are.
+    // SIZE: everything in the bar (text, glyphs, height) scales together — the bar is drawn at a
+    // larger density instead of each size being multiplied by hand.
+    val outerDensity = androidx.compose.ui.platform.LocalDensity.current
+    Box(modifier = modifier.fillMaxWidth()) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(outerDensity.density * scale, outerDensity.fontScale)
+    ) {
     Box(
-        modifier = modifier.fillMaxWidth().height(20.dp)
+        modifier = Modifier.fillMaxWidth().height(20.dp)
             // Colored bar: everything is drawn white/grey as usual, then multiplied by the color —
             // white becomes the color, grey a darker shade of it, the red battery stays warm.
             .then(if (tint != null) Modifier
@@ -316,6 +325,8 @@ fun StatusBar(
             if (showBluetooth) BluetoothGlyph(active = bluetoothOn)
             if (showSignal) SignalGlyph(active = connected)
         }
+    }
+    }
     }
 }
 

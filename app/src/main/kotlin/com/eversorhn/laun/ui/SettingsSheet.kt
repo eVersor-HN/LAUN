@@ -151,6 +151,8 @@ fun SettingsSheet(
     onNightShiftChange: (Boolean) -> Unit = {},
     notifyTicker: Boolean = true,
     hudColor: String? = null,
+    hudScalePercent: Int = 100,
+    onHudScaleChange: (Int) -> Unit = {},
     onHudColorChange: (String?) -> Unit = {},
     onNotifyTickerChange: (Boolean) -> Unit = {},
     /** The last change can still be undone (for a few seconds). */
@@ -560,6 +562,7 @@ fun SettingsSheet(
                     ChipGrid(items = chips, disabled = buildSet { if (!hudShowBattery) add("BATTERY %"); if (!hudShowClock) add("MILLISECONDS") })
                     StatusTextField(hudCustomText, onHudCustomTextChange)
                     ToggleRow(label = "NOTIFICATIONS AS TICKER", checked = notifyTicker, onCheckedChange = onNotifyTickerChange)
+                    SegmentedRow(label = "STATUS BAR SIZE", options = HUD_SCALE_STEPS.map { "$it%" }, selected = HUD_SCALE_STEPS.indexOf(hudScalePercent), onSelect = { onHudScaleChange(HUD_SCALE_STEPS[it]) })
                     Text("STATUS BAR COLOR", color = LaunColors.dim, fontFamily = MonoFontFamily, fontSize = 10.sp, letterSpacing = 1.sp, modifier = Modifier.padding(top = 10.dp))
                     TILE_COLOR_PALETTE.chunked(5).forEach { row ->
                         Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1305,6 +1308,9 @@ private fun UiSoundGrid(selected: Int, onSelect: (Int) -> Unit) {
     ChoiceGrid(label = "UI SOUND (TILES, FOLDERS, MENU)", options = PHONE_KEY_SOUNDS, selected = selected, onSelect = { onSelect(it); tones.play(it, '5') })
 }
 
+/** STATUS BAR SIZE steps — 160 % is the most that still fits clock, status and icons in one line. */
+private val HUD_SCALE_STEPS = listOf(100, 120, 140, 160)
+
 /** Every searchable setting and the section it lives in. */
 private val SETTINGS_INDEX = listOf(
     "TILE SIZE" to "TILES", "TEXT SIZE" to "TILES", "APP ICONS INSTEAD OF NAME" to "TILES", "ICON SIZE" to "TILES", "ICON PACK" to "TILES",
@@ -1316,7 +1322,7 @@ private val SETTINGS_INDEX = listOf(
     "LOCK SCREEN · LIVE WALLPAPER" to "STYLE",
     "SHOW STATUS BAR" to "STATUS BAR", "CLOCK · DATE · MILLISECONDS" to "STATUS BAR", "BATTERY · BATTERY %" to "STATUS BAR",
     "SIGNAL · WIFI · BLUETOOTH" to "STATUS BAR", "STANDBY / ACTIVE · CURSOR" to "STATUS BAR", "OWN TEXT" to "STATUS BAR",
-    "NOTIFICATIONS AS TICKER" to "STATUS BAR", "STATUS BAR COLOR" to "STATUS BAR",
+    "NOTIFICATIONS AS TICKER" to "STATUS BAR", "STATUS BAR COLOR" to "STATUS BAR", "STATUS BAR SIZE" to "STATUS BAR",
     "MAGNIFY UNDER FINGER" to "CONTROLS", "MAGNIFY EFFECT" to "CONTROLS", "SEARCH: OPEN UNIQUE MATCH" to "CONTROLS",
     "DOUBLE TAP TO LOCK" to "CONTROLS", "ALWAYS SHOW GRID" to "CONTROLS", "NOTIFICATION DOTS" to "CONTROLS",
     "BOOT EFFECT WHEN OPENING AN APP" to "CONTROLS", "UI SOUND · CLICK SOUNDS" to "CONTROLS", "TILE MENU DELAY · SETTINGS DELAY" to "CONTROLS",
