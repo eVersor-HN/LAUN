@@ -13,3 +13,12 @@ captures/
 .kotlin/
 # Local font downloads
 /Chakra_Petch*
+
+# Design prototypes (local only)
+*demo*.html
+CLAUDE.md
+AGENTS.md
+*.keystore
+*.jks
+keystore.properties
+.env

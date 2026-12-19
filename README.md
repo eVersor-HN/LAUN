@@ -1,166 +1,114 @@
-# LAUNCHER
+# Launcher
 
-Minimal by default. Instant when you need it.
+Home screen launcher for Android. Hex grid that opens on tap, app search, folders, phone dialer and call screen, animated backgrounds. Offline, no account, no telemetry. GPL-3.0.
 
-**Download:** [latest APK (Launcher releases)](https://github.com/eVersor-HN/Launcher/releases/latest)
-— open the release, tap `Launcher-vX.Y.Z.apk`, install (allow "install unknown apps"
-for your browser), then pick Launcher as your home app.
+Version 0.8.9 · Android 8.0+ · GPL-3.0 · active
 
-LAUNCHER is a monochrome, cyberpunk-corpo Android application launcher. The
-screen stays completely empty until you act. One tap expands a full-screen
-honeycomb of your installed apps, growing outward from the center as a
-complete, symmetric hex shape, with per-app color tagging and a fast
-outside-in reveal built for clarity over clutter.
+## Download
 
-This repository holds both the real Android app and the HTML/CSS/JS
-interaction prototype (`demo.html`, `statusbar-demo.html`,
-`phone-demo-redmagic11pro.html`) used to lock in the visual direction before
-implementation. The prototype stays in the repo as a design reference.
+[Latest release](https://github.com/eVersor-HN/Launcher/releases/latest)
 
-------------------------------------------------------------
-STATUS / LICENSE
-------------------------------------------------------------
+1. Download `Launcher-0.8.9.apk` and install it. Installation from the browser must be allowed once.
+2. Select Launcher as home app when Android asks, or in Settings → Apps → Default apps → Home app.
+3. Updating: install the new APK over the old one. Layout and settings are kept.
 
-Open-source software licensed under the GNU General Public License v3.0.
+## Verify
 
-Actively developed and daily-driven. The Android app covers the full launcher
-loop — real installed apps, real launching, HOME registration, persistence,
-fullscreen mode, app search, folders, icon packs, animated or system
-wallpapers, and a configurable status readout. Notification badges and
-accessibility polish are not built yet.
+```
+82e5509d86aea2dda1211a797c3a25a3ee852f0c8bc2f011175f806b1affaf49  Launcher-0.8.9.apk
+```
 
-------------------------------------------------------------
-SUPPORT THE PROJECT
-------------------------------------------------------------
+```
+Windows: Get-FileHash .\Launcher-0.8.9.apk -Algorithm SHA256
+Linux:   sha256sum Launcher-0.8.9.apk
+macOS:   shasum -a 256 Launcher-0.8.9.apk
+```
 
-Ko-fi: https://ko-fi.com/eversorhn
-PayPal: https://paypal.me/FAMarco
-Bitcoin: `bc1qv92c3eyeqvhgfnez7spfd7v2aytkhpshsl65yv`
+The hash must match. Reference: release notes and SHA256SUMS.txt.
 
-------------------------------------------------------------
-LOCAL FIRST / PRIVATE BY DESIGN
-------------------------------------------------------------
+## Features
 
-- Runs entirely on your device. No backend, no server component.
-- No account, no telemetry, no analytics.
-- No network access beyond reading your device's own connectivity/signal
-  state for the status readout — nothing is sent anywhere.
-- Nothing you do in the app leaves your phone.
-
-------------------------------------------------------------
-OFFICIAL SOURCE
-------------------------------------------------------------
-
-Author: eVersor-HN
-Official repository: https://github.com/eVersor-HN/Launcher
-
-------------------------------------------------------------
-DOWNLOAD / INSTALL
-------------------------------------------------------------
-
-Android app:
-1. Build from source (see BUILD FROM SOURCE below) or wait for a tagged
-   release.
-2. Install the APK on your device.
-3. Select LAUNCHER as your default Home app when Android prompts you, or
-   set it manually in system settings.
-
-HTML prototype (design reference only, not the real app):
-1. Open `demo.html` directly in a modern browser.
-2. Click anywhere on the empty screen to expand the launcher grid.
-
-------------------------------------------------------------
-FEATURES
-------------------------------------------------------------
-
-CONTROL
-- Empty by default — the launcher only appears when you ask for it.
-- Adjustable tile size, tile count, spacing, and per-side screen margins.
-- Per-tile color, size, and icon overrides via long-press; apps can also be
-  renamed. Every override resets independently.
-- Drag tiles to rearrange them: grid-snapped, forgiving Snap Mode, free
-  placement onto empty cells, or fully free positioning anywhere on screen.
-- Everything persists across restarts.
-
-WORKFLOW
-- Full-screen honeycomb grid, spaced evenly, growing outward from the center.
-- Fast outside-in reveal motion tuned for a single, deliberate open action.
+### Grid
+- Empty home screen; one tap opens a full-screen hex grid growing from the center.
+- Fixed hex lattice: fullscreen, margins, tile size or tile count do not move apps.
+- Tile size, count, spacing and per-side margins adjustable. Defaults: 31 tiles at 84 dp.
+- Per tile: colour, size, icon, name. Drag to rearrange: grid, snap mode, free cells or free positioning. Layout lock.
+- Folders with names. Quick start fills the grid alphabetically. Fill by most used (last 30 days, opt-in).
+- App shortcuts in the tile menu. Work profile and Private Space apps with profile badge.
+- Notification dots (opt-in; counts apps with notifications, never reads content).
 - Press and drag across tiles to preview, release to launch.
-- Swipe up anywhere — or tap empty space — for instant app search; it launches
-  as soon as your typing narrows the list to one match.
-- Folders: assign more than one app to a tile.
-- Hide apps you never launch from search, restore them individually later.
 
-LOOK
-- 14 tile reveal animations, from a voltage surge to a hex iris, a wireframe
-  build, a pixel decode, and a glitch slice — plus a fixed-speed live preview
-  of your own grid while you pick one.
-- 18 animated backgrounds (neuro links, radar sweep, data rain, CRT scanlines,
-  horizon grid, orbital rings, a true-black OLED mode, and more), each with
-  opacity, intensity, effect size, and accent color controls. The real Android
-  wallpaper works as a background too.
-- Installed icon packs are supported — browse any pack's catalogue and pick a
-  replacement icon per tile.
-- A terminal-style status readout (clock, battery, signal, Wi-Fi, Bluetooth),
-  every element individually switchable.
+### Search
+- Swipe up or tap empty space. Launches when the list narrows to one match; Enter launches the top result.
+- Ranking: name start, word start, anywhere, letters in order for short queries.
+- Hidden apps, restorable one by one.
 
-PRIVACY
-- Fully local. Nothing is transmitted, stored remotely, or tracked.
+### Phone
+- Dialer with keypad, favourites, recents and contacts; swipe between tabs.
+- Keypad layouts: symmetric, honeycomb, tight, hive, right thumb, left thumb. Key size S to XL, six key effects.
+- 20 key sounds generated at runtime, no sound files.
+- Quick call: hold a digit 1–9 for 2 s. Keys call favourites in order or an assigned contact.
+- Paste a number from the clipboard; up to 20 characters.
+- Optional own call screen (Launcher becomes the phone app): mute, speaker, keypad, hold, end, answer and decline, full-screen alert on the lock screen, screen off at the ear.
 
-------------------------------------------------------------
-BUILD FROM SOURCE
-------------------------------------------------------------
+### Look
+- 20 tile reveal effects with live preview.
+- Animated backgrounds in categories (neuro, cyber, data, retro, OLED black), with opacity, intensity, size and colour controls. The system wallpaper works as background.
+- Night shift: background colour follows the time of day.
+- Animated background on the lock screen (live wallpaper), optional terminal line.
+- 300 built-in monochrome tile glyphs in 10 categories; installed icon packs supported.
+- Status readout: clock, date, battery, signal, Wi-Fi, Bluetooth, own text, notification ticker. Colour and size (100–160 %) adjustable.
 
-Requirements: JDK 17, Android SDK (compileSdk/targetSdk 36, minSdk 26).
+### Settings
+- Search, peek (hold to see the home screen), undo last change for 5 s.
+- Export and import of the layout.
+- Double tap to lock (opt-in, accessibility service used only for locking).
+
+## Requirements
+
+- Android 8.0 (API 26) or newer.
+- No special hardware.
+
+## Privacy
+
+- Network: no `INTERNET` permission. The app cannot open network connections.
+- Permissions, each requested only when the matching function is switched on:
+  - `READ_CONTACTS`, `READ_CALL_LOG`, `CALL_PHONE` — dialer, favourites, recents, quick call.
+  - `BIND_INCALL_SERVICE` — own call screen, only when Launcher is set as phone app.
+  - `BIND_NOTIFICATION_LISTENER_SERVICE` — notification dots and ticker.
+  - `BIND_ACCESSIBILITY_SERVICE` — double tap to lock; performs no other action.
+  - `PACKAGE_USAGE_STATS` — fill by most used.
+  - `READ_MEDIA_IMAGES` / `READ_EXTERNAL_STORAGE` — system wallpaper as background.
+  - `SET_WALLPAPER`, `BIND_WALLPAPER` — OLED black and lock screen background.
+  - `BLUETOOTH_CONNECT`, `ACCESS_NETWORK_STATE` — status readout.
+  - `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` — keeps the launcher resident.
+- Storage: layout and settings in the app's private storage. Uninstalling removes them.
+
+## Limitations
+
+- Portrait only on phones; tablets rotate.
+- App shortcuts are available only while Launcher is the default launcher.
+- Releases up to 0.7.7 are debug builds.
+
+## Build
+
+JDK 17, Android SDK (compileSdk 36, minSdk 26).
 
 ```
 git clone https://github.com/eVersor-HN/Launcher.git
 cd Launcher
-./gradlew assembleDebug
+./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease      # signing from ../keys/keystore.properties, outside the repository
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
-Install it with `adb install app-debug.apk`, or open the project in Android
-Studio and run it directly.
+## Architecture
 
-The HTML prototype needs no build step — `demo.html` and its variants are
-static files you can open directly in a browser.
+- Kotlin, Jetpack Compose, Material 3, DataStore preferences, coroutines.
+- App list from Android's launcher API (LauncherApps), including work profiles.
+- `tools/generate_builtin_icons.py` generates the built-in glyph set.
 
-------------------------------------------------------------
-SECURITY / PRIVACY NOTES
-------------------------------------------------------------
+## License
 
-- Reads your installed-app list and icons via the standard Android
-  `PackageManager` — required for any launcher, used only to display and
-  launch your own apps.
-- Reads battery level and network connectivity state for the status readout
-  (`ACCESS_NETWORK_STATE`).
-- Optional, only requested when you turn the matching feature on:
-  `BLUETOOTH_CONNECT` for the Bluetooth status glyph, storage/media read
-  access for showing your own Android wallpaper behind the grid, `SET_WALLPAPER`
-  so the OLED-black background can black out the real wallpaper too, and the
-  battery-optimization exemption prompt that keeps the launcher resident.
-- No user data is collected, stored remotely, or transmitted.
+GPL-3.0. See LICENSE. Third-party components: THIRD_PARTY_NOTICES.md.
 
-------------------------------------------------------------
-SYSTEM REQUIREMENTS
-------------------------------------------------------------
-
-- Android 8.0 (API 26) or newer.
-- No GPU, minimum memory, or special hardware requirement.
-- The HTML prototype runs in any current desktop browser supporting CSS
-  `clip-path` and custom properties.
-
-------------------------------------------------------------
-LICENSE
-------------------------------------------------------------
-
-GNU General Public License v3.0. See [LICENSE](LICENSE) for the full text.
-
-------------------------------------------------------------
-THIRD-PARTY NOTICES
-------------------------------------------------------------
-
-- Typefaces "Chakra Petch" and "JetBrains Mono", used in the HTML prototype
-  via Google Fonts, each under the SIL Open Font License 1.1.
-- Android app built on AndroidX / Jetpack Compose (Apache License 2.0).
+Support: Ko-fi ko-fi.com/eversorhn · PayPal paypal.me/FAMarco · Bitcoin bc1qv92c3eyeqvhgfnez7spfd7v2aytkhpshsl65yv
